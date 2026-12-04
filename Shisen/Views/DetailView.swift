@@ -258,59 +258,68 @@ struct DetailView: View {
                     .padding(.horizontal, 16)
                 }
             }
-            // Grid 3 kolom seperti Android (DetailActivity): kotak
-            // bernomor, yang sudah ditonton berbingkai hijau + label
-            // "DITONTON". Judul asli episode (bila ada) tampil kecil
-            // di bawah nomor.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
-                      spacing: 12) {
+            LazyVStack(spacing: 8) {
                 ForEach(displayedEpisodes) { episode in
-                    episodeGridCell(episode)
+                    episodeListRow(episode)
                 }
             }
             .padding(.horizontal, 16)
         }
     }
 
-    private func episodeGridCell(_ episode: Episode) -> some View {
+    private func episodeListRow(_ episode: Episode) -> some View {
         let watched = store.isEpisodeWatched(slug: anime.slug, episode: episode.number)
         let progress = store.episodeProgress(slug: anime.slug, episode: episode.number)
-        let hasRealTitle = episode.title != "Episode \(episode.number)"
+        let title = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return Button {
             if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
                 playerSelection = PlayerSelection(episodes: episodes, startIndex: idx)
             }
         } label: {
-            VStack(spacing: 2) {
-                Text(watched ? "DITONTON" : " ")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(themeManager.current.accent)
+            HStack(spacing: 12) {
                 Text("\(episode.number)")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.primary)
-                if hasRealTitle {
-                    Text(episode.title)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(watched ? .white : themeManager.current.accent)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        watched ? themeManager.current.accent : themeManager.current.accent.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: 10))
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title.isEmpty ? "Episode \(episode.number)" : title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if watched {
+                        Label("Sudah ditonton", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(themeManager.current.accent)
+                    } else if let progress, progress.durationMs > 0 {
+                        ProgressView(value: Double(progress.progressMs),
+                                     total: Double(progress.durationMs))
+                            .tint(themeManager.current.accent)
+                            .frame(maxWidth: 180)
+                    }
                 }
-                if let progress, progress.durationMs > 0, !watched {
-                    ProgressView(value: Double(progress.progressMs),
-                                 total: Double(progress.durationMs))
-                        .tint(themeManager.current.accent)
-                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 76)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(themeManager.current.surface)
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(watched ? themeManager.current.accent : .white.opacity(0.25),
-                            lineWidth: watched ? 2 : 1)
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(watched ? themeManager.current.accent.opacity(0.7) : .white.opacity(0.12),
+                            lineWidth: 1)
             )
-            .cornerRadius(8)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Putar episode \(episode.number): \(title.isEmpty ? "Episode \(episode.number)" : title)")
     }
 
     private func relationSection(title: String, items: [Anime]) -> some View {
