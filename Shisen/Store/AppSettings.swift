@@ -35,6 +35,10 @@ final class AppSettings: ObservableObject {
     @Published var subtitleOffsetMs: Int64 {
         didSet { defaults.set(subtitleOffsetMs, forKey: Self.keySubtitleOffset) }
     }
+    /// Subtitle background pill on/off (Android: tvSubtitles background).
+    @Published var subtitleBackgroundEnabled: Bool {
+        didSet { defaults.set(subtitleBackgroundEnabled, forKey: Self.keySubtitleBackground) }
+    }
 
     static let keySafeMode = "safe_mode_enabled"
     static let keyHapticEnabled = "haptic_enabled"
@@ -43,6 +47,7 @@ final class AppSettings: ObservableObject {
     static let keyPlaybackSpeed = "player_playback_speed"
     static let keySubtitleFontSize = "subtitle_font_size"
     static let keySubtitleOffset = "subtitle_offset_ms"
+    static let keySubtitleBackground = "subtitle_background_enabled"
 
     static let subLangID = "id"
     static let subLangEN = "en"
@@ -63,6 +68,7 @@ final class AppSettings: ObservableObject {
         playbackSpeed = defaults.object(forKey: Self.keyPlaybackSpeed) as? Double ?? 1.0
         subtitleFontSize = defaults.object(forKey: Self.keySubtitleFontSize) as? Double ?? 18.0
         subtitleOffsetMs = defaults.object(forKey: Self.keySubtitleOffset) as? Int64 ?? 0
+        subtitleBackgroundEnabled = defaults.object(forKey: Self.keySubtitleBackground) as? Bool ?? true
     }
 
     // MARK: - Safe mode (mirrors AppSettings.isSafeQuery / isSafeAnime)
