@@ -26,6 +26,9 @@ struct DetailView: View {
     @State private var selectedRange = 0
     @State private var seasons: [Anime] = []
     @State private var movies: [Anime] = []
+    @State private var translatedRelationTitles: [Int: String] = [:]
+    @State private var isTranslatingRelationTitles = false
+    @State private var relationTitleTranslationError: String?
     @State private var playerSelection: PlayerSelection?
     @State private var isBookmarked = false
     @State private var selectedRelation: Anime?
@@ -56,6 +59,18 @@ struct DetailView: View {
                         if !anime.genres.isEmpty { genreChips }
                         if !anime.synopsis.isEmpty { synopsisSection }
                         episodeSection
+                        if isTranslatingRelationTitles {
+                            Label("Menerjemahkan judul seri terkait…", systemImage: "text.bubble")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
+                        }
+                        if let relationTitleTranslationError {
+                            Text(relationTitleTranslationError)
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 16)
+                        }
                         if !seasons.isEmpty {
                             relationSection(title: "Season & Series Terkait", items: seasons)
                         }
@@ -347,7 +362,7 @@ struct DetailView: View {
     }
 
     private func relationSection(title: String, items: [Anime]) -> some View {
-        AnimeLaneView(title: title, items: items) { anime in
+        AnimeLaneView(title: title, items: items, titleOverrides: translatedRelationTitles) { anime in
             selectedRelation = anime
         }
     }
@@ -412,7 +427,30 @@ struct DetailView: View {
                                                                       searchTitle: anime.displayTitle) {
                 seasons = settings.filterSafe(relations.seasons)
                 movies = settings.filterSafe(relations.movies)
+                await translateRelationTitles(in: seasons + movies)
             }
+        }
+    }
+
+    private func translateRelationTitles(in items: [Anime]) async {
+        guard !items.isEmpty else { return }
+        isTranslatingRelationTitles = true
+        relationTitleTranslationError = nil
+        defer { isTranslatingRelationTitles = false }
+
+        do {
+            let translations = try await EnglishToIndonesianTranslator.translateAnyLanguageBatch(
+                items.map(\.titleForIndonesianTranslation))
+            try Task.checkCancellation()
+            for (item, translation) in zip(items, translations) {
+                if let translation, !translation.isEmpty {
+                    translatedRelationTitles[item.id] = translation
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            relationTitleTranslationError = "Judul asli tetap ditampilkan karena terjemahan gagal."
         }
     }
 

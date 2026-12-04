@@ -71,6 +71,19 @@ struct Anime: Identifiable, Codable, Hashable {
         return ""
     }
 
+    /// Prefer an English title when available, otherwise use the native title
+    /// so automatic translation can recognize non-Latin source languages.
+    var titleForIndonesianTranslation: String {
+        let english = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !english.isEmpty && english.lowercased() != "null"
+            && english.caseInsensitiveCompare(romajiTitle) != .orderedSame {
+            return english
+        }
+        let native = nativeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !native.isEmpty && native.lowercased() != "null" { return native }
+        return displayTitle
+    }
+
     /// Score on a 0-10 scale (AniList stores 0-100).
     var scoreOutOfTen: Double { score / 10.0 }
 

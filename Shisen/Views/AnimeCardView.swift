@@ -9,6 +9,7 @@ import SwiftUI
 struct AnimeCardView: View {
     var anime: Anime
     var width: CGFloat = 110
+    var titleOverride: String? = nil
 
     @EnvironmentObject private var themeManager: ThemeManager
 
@@ -41,7 +42,7 @@ struct AnimeCardView: View {
                         .padding(6)
                 }
             }
-            Text(anime.displayTitle)
+            Text(titleOverride ?? anime.displayTitle)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(2)
                 .foregroundStyle(.primary)
@@ -74,6 +75,7 @@ struct AnimeLaneView: View {
     var title: String
     var subtitle: String? = nil
     var items: [Anime]
+    var titleOverrides: [Int: String] = [:]
     var onSelect: (Anime) -> Void
 
     var body: some View {
@@ -92,7 +94,7 @@ struct AnimeLaneView: View {
                 LazyHStack(spacing: 12) {
                     ForEach(items) { anime in
                         Button { onSelect(anime) } label: {
-                            AnimeCardView(anime: anime)
+                            AnimeCardView(anime: anime, titleOverride: titleOverrides[anime.id])
                         }
                         .buttonStyle(.plain)
                     }

@@ -11,34 +11,47 @@ import Foundation
 import NaturalLanguage
 
 enum GtxTranslator {
-    /// Public Google Translate endpoints, tried in order.
-    /// Mirrors `GtxTranslator`'s endpoint list (sl=en, tl=id).
-    private static let endpoints = [
-        "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=id",
-        "https://clients5.google.com/translate_a/t?client=tw-ob&sl=en&tl=id",
-        "https://translate.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=id",
-        "https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=en&tl=id&dt=t",
-    ]
+    enum SourceLanguage {
+        case english
+        case automatic
 
-    /// Translate a batch of cues (English -> Indonesian). Returns translated
-    /// cues in the same order, or nil when every endpoint fails.
-    static func translateBatch(_ cues: [SubtitleCue]) async -> [SubtitleCue]? {
+        fileprivate var code: String {
+            switch self {
+            case .english: "en"
+            case .automatic: "auto"
+            }
+        }
+    }
+
+    /// Translate a batch of cues into Indonesian, optionally detecting the
+    /// source language. Returns results in order, or nil when endpoints fail.
+    static func translateBatch(_ cues: [SubtitleCue],
+                               sourceLanguage: SourceLanguage = .english) async -> [SubtitleCue]? {
         guard !cues.isEmpty else { return [] }
         // The web endpoint translates one text per request; batch in groups
         // of 20 to bound request sizes (mirrors translateBatchSync chunking).
         var translated: [SubtitleCue] = []
         for chunk in cues.chunked(into: 20) {
             if Task.isCancelled { return nil }
-            guard let chunkTranslated = await translateChunk(chunk) else { return nil }
+            guard let chunkTranslated = await translateChunk(chunk, sourceLanguage: sourceLanguage) else {
+                return nil
+            }
             translated += chunkTranslated
         }
         return translated
     }
 
-    private static func translateChunk(_ cues: [SubtitleCue]) async -> [SubtitleCue]? {
+    private static func translateChunk(_ cues: [SubtitleCue],
+                                       sourceLanguage: SourceLanguage) async -> [SubtitleCue]? {
         // Join with a rare separator so one request can carry many cues.
         let separator = "\n@@@\n"
         let joined = cues.map { $0.text.replacingOccurrences(of: "\n", with: " ") }.joined(separator: separator)
+        let endpoints = [
+            "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=\(sourceLanguage.code)&tl=id",
+            "https://clients5.google.com/translate_a/t?client=tw-ob&sl=\(sourceLanguage.code)&tl=id",
+            "https://translate.google.com/translate_a/t?client=dict-chrome-ex&sl=\(sourceLanguage.code)&tl=id",
+            "https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=\(sourceLanguage.code)&tl=id&dt=t",
+        ]
         for endpoint in endpoints {
             if Task.isCancelled { return nil }
             do {
@@ -138,12 +151,22 @@ enum EnglishToIndonesianTranslator {
     }
 
     static func translateEnglishBatch(_ texts: [String]) async throws -> [String?] {
+        try await translateBatch(texts, sourceLanguage: .english, englishOnly: true)
+    }
+
+    static func translateAnyLanguageBatch(_ texts: [String]) async throws -> [String?] {
+        try await translateBatch(texts, sourceLanguage: .automatic, englishOnly: false)
+    }
+
+    private static func translateBatch(_ texts: [String],
+                                       sourceLanguage: GtxTranslator.SourceLanguage,
+                                       englishOnly: Bool) async throws -> [String?] {
         var translatedByIndex = Array<String?>(repeating: nil, count: texts.count)
         var indexesByText: [String: [Int]] = [:]
 
         for (index, text) in texts.enumerated() {
             let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard isEnglishTitle(title) else { continue }
+            guard !title.isEmpty, !englishOnly || isEnglishTitle(title) else { continue }
             if let cached = translatedCache[title] {
                 translatedByIndex[index] = cached
             } else {
@@ -156,7 +179,8 @@ enum EnglishToIndonesianTranslator {
         let cues = titles.enumerated().map { index, title in
             SubtitleCue(startMs: Int64(index), endMs: Int64(index + 1), text: title)
         }
-        guard let translatedCues = await GtxTranslator.translateBatch(cues),
+        guard let translatedCues = await GtxTranslator.translateBatch(cues,
+                                                                      sourceLanguage: sourceLanguage),
               translatedCues.count == titles.count else {
             try Task.checkCancellation()
             throw TranslationError.unavailable
