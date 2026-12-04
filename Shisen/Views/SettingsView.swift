@@ -138,6 +138,9 @@ struct SettingsView: View {
             Text("Kuota mengikuti project dan model Gemini. Jika batas sementara tercapai, aplikasi akan mencoba ulang otomatis.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            Text("Sinopsis dan judul episode diterjemahkan terpisah tanpa memakai API key Gemini.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

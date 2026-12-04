@@ -32,6 +32,9 @@ struct DetailView: View {
     @State private var translatedSynopsis: String?
     @State private var isTranslatingSynopsis = false
     @State private var synopsisTranslationError: String?
+    @State private var translatedEpisodeTitles: [String: String] = [:]
+    @State private var isTranslatingEpisodeTitles = false
+    @State private var episodeTitleTranslationError: String?
 
     private let rangeSize = 100
 
@@ -79,6 +82,9 @@ struct DetailView: View {
         }
         .task { await loadAll() }
         .task { await translateSynopsisIfNeeded() }
+        .task(id: displayedEpisodeTitlesKey) {
+            await translateDisplayedEpisodeTitles()
+        }
         .onAppear { isBookmarked = store.isBookmarked(slug: anime.slug) }
         .navigationDestination(item: $selectedRelation) { anime in
             DetailView(anime: anime)
@@ -115,11 +121,15 @@ struct DetailView: View {
 
     private func translateSynopsisIfNeeded() async {
         let synopsis = HTMLHelper.cleanSynopsis(anime.synopsis)
-        guard SynopsisTranslator.isEnglish(synopsis) else { return }
+        guard EnglishToIndonesianTranslator.isEnglish(synopsis) else { return }
         isTranslatingSynopsis = true
         defer { isTranslatingSynopsis = false }
         do {
-            translatedSynopsis = try await SynopsisTranslator.translateEnglish(synopsis)
+            let translation = try await EnglishToIndonesianTranslator.translateEnglish(synopsis)
+            try Task.checkCancellation()
+            translatedSynopsis = translation
+        } catch is CancellationError {
+            return
         } catch {
             synopsisTranslationError = "Terjemahan gagal; sinopsis asli tetap ditampilkan."
         }
@@ -227,11 +237,23 @@ struct DetailView: View {
                 Text("Episode")
                     .font(.system(size: 17, weight: .bold))
                 Spacer()
-                if isLoadingEpisodes { ProgressView() }
+                if isLoadingEpisodes || isTranslatingEpisodeTitles { ProgressView() }
             }
             .padding(.horizontal, 16)
             if let episodeError {
                 Text(episodeError)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 16)
+            }
+            if isTranslatingEpisodeTitles {
+                Text("Menerjemahkan judul episode ke Bahasa Indonesia…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
+            if let episodeTitleTranslationError {
+                Text(episodeTitleTranslationError)
                     .font(.footnote)
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 16)
@@ -270,7 +292,9 @@ struct DetailView: View {
     private func episodeListRow(_ episode: Episode) -> some View {
         let watched = store.isEpisodeWatched(slug: anime.slug, episode: episode.number)
         let progress = store.episodeProgress(slug: anime.slug, episode: episode.number)
-        let title = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let originalTitle = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackTitle = originalTitle.isEmpty ? "Episode \(episode.number)" : originalTitle
+        let title = translatedEpisodeTitles[episode.id] ?? fallbackTitle
         return Button {
             if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
                 playerSelection = PlayerSelection(episodes: episodes, startIndex: idx)
@@ -319,7 +343,7 @@ struct DetailView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Putar episode \(episode.number): \(title.isEmpty ? "Episode \(episode.number)" : title)")
+        .accessibilityLabel("Putar episode \(episode.number): \(title)")
     }
 
     private func relationSection(title: String, items: [Anime]) -> some View {
@@ -347,6 +371,36 @@ struct DetailView: View {
         let start = episodes.first!.number + selectedRange * rangeSize
         let end = min(start + rangeSize - 1, episodes.last!.number)
         return episodes.filter { $0.number >= start && $0.number <= end }
+    }
+
+    private var displayedEpisodeTitlesKey: String {
+        displayedEpisodes.map { "\($0.id):\($0.title)" }.joined(separator: "|")
+    }
+
+    private func translateDisplayedEpisodeTitles() async {
+        episodeTitleTranslationError = nil
+        let targets = displayedEpisodes.filter {
+            let title = $0.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !title.isEmpty && title != "Episode \($0.number)"
+        }
+        guard !targets.isEmpty else { return }
+        isTranslatingEpisodeTitles = true
+        defer { isTranslatingEpisodeTitles = false }
+
+        do {
+            let translations = try await EnglishToIndonesianTranslator.translateEnglishBatch(
+                targets.map(\.title))
+            try Task.checkCancellation()
+            for (episode, translation) in zip(targets, translations) {
+                if let translation, !translation.isEmpty {
+                    translatedEpisodeTitles[episode.id] = translation
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            episodeTitleTranslationError = "Judul asli tetap ditampilkan karena terjemahan gagal."
+        }
     }
 
     // MARK: - Loading (mirrors DetailActivity.loadAccurateEpisodes)

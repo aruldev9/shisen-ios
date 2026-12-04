@@ -28,6 +28,7 @@ enum GtxTranslator {
         // of 20 to bound request sizes (mirrors translateBatchSync chunking).
         var translated: [SubtitleCue] = []
         for chunk in cues.chunked(into: 20) {
+            if Task.isCancelled { return nil }
             guard let chunkTranslated = await translateChunk(chunk) else { return nil }
             translated += chunkTranslated
         }
@@ -39,6 +40,7 @@ enum GtxTranslator {
         let separator = "\n@@@\n"
         let joined = cues.map { $0.text.replacingOccurrences(of: "\n", with: " ") }.joined(separator: separator)
         for endpoint in endpoints {
+            if Task.isCancelled { return nil }
             do {
                 var components = URLComponents(string: endpoint)
                 var items = components?.queryItems ?? []
@@ -52,6 +54,7 @@ enum GtxTranslator {
                     SubtitleCue(startMs: cue.startMs, endMs: cue.endMs, text: text)
                 }
             } catch {
+                if Task.isCancelled { return nil }
                 continue
             }
         }
@@ -77,7 +80,7 @@ enum GtxTranslator {
 }
 
 @MainActor
-enum SynopsisTranslator {
+enum EnglishToIndonesianTranslator {
     private static let maximumChunkLength = 400
 
     enum TranslationError: LocalizedError {
@@ -101,23 +104,79 @@ enum SynopsisTranslator {
             && (recognizer.languageHypotheses(withMaximum: 1)[language] ?? 0) >= 0.6
     }
 
+    static func isEnglishTitle(_ text: String) -> Bool {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard title.count >= 4,
+              title.rangeOfCharacter(from: .letters) != nil else {
+            return false
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(title)
+        guard let language = recognizer.dominantLanguage else { return false }
+        return language == .english
+            && (recognizer.languageHypotheses(withMaximum: 1)[language] ?? 0) >= 0.65
+    }
+
     static func translateEnglish(_ text: String) async throws -> String {
+        try Task.checkCancellation()
         if let translated = translatedCache[text] { return translated }
         var translatedChunks: [String] = []
         for chunk in splitIntoChunks(text) {
+            try Task.checkCancellation()
             let cue = SubtitleCue(startMs: 0, endMs: 1, text: chunk)
-            guard let translated = await GtxTranslator.translateBatch([cue])?.first?.text,
+            let translatedCues = await GtxTranslator.translateBatch([cue])
+            try Task.checkCancellation()
+            guard let translated = translatedCues?.first?.text,
                   !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw TranslationError.unavailable
             }
             translatedChunks.append(translated)
         }
         let translated = translatedChunks.joined(separator: " ")
-        translatedCache[text] = translated
+        cacheTranslation(translated, for: text)
+        return translated
+    }
+
+    static func translateEnglishBatch(_ texts: [String]) async throws -> [String?] {
+        var translatedByIndex = Array<String?>(repeating: nil, count: texts.count)
+        var indexesByText: [String: [Int]] = [:]
+
+        for (index, text) in texts.enumerated() {
+            let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard isEnglishTitle(title) else { continue }
+            if let cached = translatedCache[title] {
+                translatedByIndex[index] = cached
+            } else {
+                indexesByText[title, default: []].append(index)
+            }
+        }
+        guard !indexesByText.isEmpty else { return translatedByIndex }
+
+        let titles = Array(indexesByText.keys)
+        let cues = titles.enumerated().map { index, title in
+            SubtitleCue(startMs: Int64(index), endMs: Int64(index + 1), text: title)
+        }
+        guard let translatedCues = await GtxTranslator.translateBatch(cues),
+              translatedCues.count == titles.count else {
+            try Task.checkCancellation()
+            throw TranslationError.unavailable
+        }
+        try Task.checkCancellation()
+
+        for (title, cue) in zip(titles, translatedCues) {
+            cacheTranslation(cue.text, for: title)
+            for index in indexesByText[title] ?? [] {
+                translatedByIndex[index] = cue.text
+            }
+        }
+        return translatedByIndex
+    }
+
+    private static func cacheTranslation(_ translation: String, for text: String) {
+        translatedCache[text] = translation
         if translatedCache.count > 100, let oldestKey = translatedCache.keys.first {
             translatedCache.removeValue(forKey: oldestKey)
         }
-        return translated
     }
 
     private static func splitIntoChunks(_ text: String) -> [String] {
