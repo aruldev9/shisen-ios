@@ -1,0 +1,570 @@
+// Shisen iOS — port of Shisen Android (GPL-3.0)
+// Copyright (C) 2026 Shisen contributors. See LICENSE for details.
+// Ported from: android/app/src/main/java/id/shisen/app/ui/player/PlayerActivity.java
+//
+// Android uses Media3 ExoPlayer; iOS uses AVPlayer with a custom SwiftUI
+// control overlay (ExoPlayer's UI cannot be ported). Features mirrored:
+// resume prompt, auto-skip OP/ED (+ manual skip buttons), subtitle overlay
+// with Smart Merge, playback speed, server switching, PiP, next episode,
+// watch progress + watched marking.
+
+import SwiftUI
+import AVKit
+import AVFoundation
+
+// MARK: - View model
+
+@MainActor
+final class PlayerViewModel: ObservableObject {
+    let anime: Anime
+    let episodes: [Episode]
+    @Published var currentIndex: Int
+
+    let player = AVPlayer()
+    let subtitleManager = SubtitleManager()
+    private let store = ShisenStore.shared
+    private let settings = AppSettings.shared
+
+    @Published var isPlaying = false
+    @Published var currentTime: Double = 0
+    @Published var duration: Double = 0
+    @Published var subtitleText = ""
+    @Published var showSkipIntro = false
+    @Published var showSkipOutro = false
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+    @Published var showControls = true
+    @Published var playbackSpeed: Double = 1.0
+    @Published var showResumePrompt = false
+    @Published var resumePositionMs: Int64 = 0
+    @Published var currentServerName = ""
+    @Published var pipAvailable = false
+
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var pipController: AVPictureInPictureController?
+    private var lastSaveTime: Double = 0
+    private var autoSkippedInterval: String?
+    private var aniSkipFetched = false
+    private var hideControlsTask: Task<Void, Never>?
+    private var currentSource: StreamSource?
+
+    init(anime: Anime, episodes: [Episode], startIndex: Int) {
+        self.anime = anime
+        self.episodes = episodes
+        self.currentIndex = startIndex
+        self.playbackSpeed = settings.playbackSpeed
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            // Audio session failure is non-fatal; playback continues muted-by-policy.
+        }
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main) { [weak self] time in
+                Task { @MainActor in self?.tick(time: time) }
+            }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.playNextEpisode() }
+            }
+    }
+
+    deinit {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        hideControlsTask?.cancel()
+    }
+
+    var currentEpisode: Episode { episodes[currentIndex] }
+    var hasNextEpisode: Bool { currentIndex + 1 < episodes.count }
+    var hasPreviousEpisode: Bool { currentIndex > 0 }
+
+    // MARK: - Loading
+
+    func loadCurrentEpisode(preferredServer: StreamResolver.PreferredServer = .hianime) async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        saveProgress()
+        subtitleManager.clearCues()
+        subtitleText = ""
+        aniSkipFetched = false
+        do {
+            var source = try await StreamResolver.resolveWithServer(
+                anime: anime, episode: currentEpisode, preferredServer: preferredServer)
+            // AniSkip enrichment when the stream did not carry intro/outro.
+            await AniSkipClient.enrichIfNeeded(
+                source: &source, malId: anime.idMal, episodeNumber: currentEpisode.number,
+                durationSeconds: duration)
+            currentSource = source
+            currentServerName = source.server
+            let asset = AVURLAsset(url: URL(string: source.url)!,
+                                   options: ["AVURLAssetHTTPHeaderFieldsKey": source.headers])
+            let item = AVPlayerItem(asset: asset)
+            player.replaceCurrentItem(with: item)
+            player.rate = Float(playbackSpeed)
+            // Resume prompt (mirrors PlayerActivity's resume dialog).
+            if let progress = store.episodeProgress(slug: anime.slug, episode: currentEpisode.number),
+               ShisenStore.shouldResume(progressMs: progress.progressMs, durationMs: progress.durationMs) {
+                resumePositionMs = progress.progressMs
+                showResumePrompt = true
+            }
+            player.play()
+            isPlaying = true
+            // Subtitles (Smart Merge pipeline).
+            if settings.defaultSubtitleLang != AppSettings.subLangOff {
+                await subtitleManager.loadFromTracks(source.subtitles, title: anime.displayTitle,
+                                                     episode: currentEpisode.number)
+            }
+            scheduleHideControls()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func resumeFromSavedPosition() {
+        showResumePrompt = false
+        seek(to: Double(resumePositionMs) / 1000.0)
+        player.play()
+        isPlaying = true
+    }
+
+    func startFromBeginning() {
+        showResumePrompt = false
+        seek(to: 0)
+        player.play()
+        isPlaying = true
+    }
+
+    // MARK: - Playback controls
+
+    func togglePlayPause() {
+        if isPlaying { player.pause(); isPlaying = false } else { player.play(); isPlaying = true }
+        saveProgress()
+        scheduleHideControls()
+    }
+
+    func seek(to seconds: Double) {
+        let time = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
+        player.seek(to: time)
+    }
+
+    func seekBy(_ delta: Double) {
+        seek(to: currentTime + delta)
+        scheduleHideControls()
+    }
+
+    func setSpeed(_ speed: Double) {
+        playbackSpeed = speed
+        settings.playbackSpeed = speed
+        player.rate = Float(speed)
+        if !isPlaying { player.pause() }
+    }
+
+    func skipIntro() {
+        guard let end = currentSource?.skipTimes?.intro?.endTime else { return }
+        seek(to: end + 0.2)
+    }
+
+    func skipOutro() {
+        guard let end = currentSource?.skipTimes?.outro?.endTime else { return }
+        seek(to: end + 0.2)
+    }
+
+    func playNextEpisode() {
+        guard hasNextEpisode else { return }
+        currentIndex += 1
+        autoSkippedInterval = nil
+        Task { await loadCurrentEpisode() }
+    }
+
+    func playPreviousEpisode() {
+        guard hasPreviousEpisode else { return }
+        currentIndex -= 1
+        autoSkippedInterval = nil
+        Task { await loadCurrentEpisode() }
+    }
+
+    func switchServer(_ server: StreamResolver.PreferredServer) {
+        Task { await loadCurrentEpisode(preferredServer: server) }
+    }
+
+    // MARK: - Picture in Picture
+
+    func setupPiP(layer: AVPlayerLayer) {
+        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        pipController = AVPictureInPictureController(playerLayer: layer)
+        pipAvailable = pipController != nil
+    }
+
+    func togglePiP() {
+        if pipController?.isPictureInPictureActive == true {
+            pipController?.stopPictureInPicture()
+        } else {
+            pipController?.startPictureInPicture()
+        }
+    }
+
+    // MARK: - Progress / watched
+
+    func saveProgress() {
+        guard duration > 0 else { return }
+        let progressMs = Int64(currentTime * 1000)
+        let durationMs = Int64(duration * 1000)
+        store.saveWatchProgress(slug: anime.slug, episode: currentEpisode.number,
+                                progressMs: progressMs, durationMs: durationMs)
+        store.saveHistory(anime: anime, episode: currentEpisode.number,
+                          progressMs: progressMs, durationMs: durationMs)
+        if Double(progressMs) / Double(durationMs) > 0.9 {
+            store.markEpisodeWatched(slug: anime.slug, episode: currentEpisode.number)
+        }
+    }
+
+    func pauseForBackground() {
+        saveProgress()
+        player.pause()
+        isPlaying = false
+    }
+
+    // MARK: - Controls auto-hide
+
+    func scheduleHideControls() {
+        hideControlsTask?.cancel()
+        showControls = true
+        hideControlsTask = Task {
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { showControls = false }
+        }
+    }
+
+    func toggleControls() {
+        if showControls {
+            hideControlsTask?.cancel()
+            showControls = false
+        } else {
+            scheduleHideControls()
+        }
+    }
+
+    // MARK: - Time observer tick
+
+    private func tick(time: CMTime) {
+        let seconds = time.seconds
+        guard seconds.isFinite else { return }
+        currentTime = seconds
+        if let item = player.currentItem, item.duration.seconds.isFinite {
+            duration = item.duration.seconds
+        }
+        // Subtitle overlay.
+        subtitleText = subtitleManager.currentText(at: Int64(seconds * 1000))
+        // AniSkip needs the real duration, which is only known once the
+        // AVPlayerItem loads — fetch once, lazily, from the time observer.
+        if !aniSkipFetched, duration > 60, currentSource?.skipTimes == nil {
+            aniSkipFetched = true
+            let malId = anime.idMal > 0 ? anime.idMal : store.malId(for: anime.slug)
+            Task {
+                let skips = await AniSkipClient.getSkipTimes(
+                    malId: malId, episodeNumber: currentEpisode.number,
+                    durationSeconds: duration)
+                if skips.intro != nil || skips.outro != nil {
+                    currentSource?.skipTimes = skips
+                }
+            }
+        }
+        // Skip OP/ED buttons + auto-skip.
+        if let skips = currentSource?.skipTimes {
+            let inIntro = skips.intro.map { seconds >= $0.startTime && seconds < $0.endTime } ?? false
+            let inOutro = skips.outro.map { seconds >= $0.startTime && seconds < $0.endTime } ?? false
+            showSkipIntro = inIntro
+            showSkipOutro = inOutro
+            if settings.autoSkipEnabled {
+                if inIntro, autoSkippedInterval != "op" {
+                    autoSkippedInterval = "op"
+                    seek(to: (skips.intro?.endTime ?? seconds) + 0.2)
+                } else if inOutro, autoSkippedInterval != "ed" {
+                    autoSkippedInterval = "ed"
+                    seek(to: (skips.outro?.endTime ?? seconds) + 0.2)
+                }
+            }
+        } else {
+            showSkipIntro = false
+            showSkipOutro = false
+        }
+        // Periodic progress save (every 5s).
+        if seconds - lastSaveTime >= 5 {
+            lastSaveTime = seconds
+            saveProgress()
+        }
+    }
+}
+
+// MARK: - AVPlayerLayer container
+
+final class PlayerLayerUIView: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct PlayerLayerView: UIViewRepresentable {
+    let player: AVPlayer
+    var onLayerReady: ((AVPlayerLayer) -> Void)?
+
+    func makeUIView(context: Context) -> PlayerLayerUIView {
+        let view = PlayerLayerUIView()
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspect
+        view.backgroundColor = .black
+        onLayerReady?(view.playerLayer)
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {
+        uiView.playerLayer.player = player
+    }
+}
+
+// MARK: - View
+
+struct PlayerView: View {
+    var anime: Anime
+    var episodes: [Episode]
+    var startIndex: Int
+
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var settings: AppSettings
+    @StateObject private var viewModel: PlayerViewModel
+
+    init(anime: Anime, episodes: [Episode], startIndex: Int) {
+        self.anime = anime
+        self.episodes = episodes
+        self.startIndex = startIndex
+        _viewModel = StateObject(wrappedValue: PlayerViewModel(anime: anime, episodes: episodes,
+                                                               startIndex: startIndex))
+    }
+
+    private let speeds: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            PlayerLayerView(player: viewModel.player) { layer in
+                viewModel.setupPiP(layer: layer)
+            }
+            .ignoresSafeArea()
+            .onTapGesture { viewModel.toggleControls() }
+
+            if viewModel.isLoading {
+                ProgressView().tint(.white).scaleEffect(1.4)
+            }
+
+            // Subtitle overlay (always visible, above the video).
+            if !viewModel.subtitleText.isEmpty {
+                VStack {
+                    Spacer()
+                    Text(viewModel.subtitleText)
+                        .font(.system(size: CGFloat(settings.subtitleFontSize), weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.65))
+                        .cornerRadius(6)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, viewModel.showControls ? 132 : 48)
+                }
+            }
+
+            // Skip OP / ED buttons.
+            if viewModel.showSkipIntro || viewModel.showSkipOutro {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        if viewModel.showSkipIntro {
+                            Button("Lewati OP") { viewModel.skipIntro() }
+                                .buttonStyle(.borderedProminent)
+                                .tint(themeManager.current.accent)
+                        } else if viewModel.showSkipOutro {
+                            Button("Lewati ED") { viewModel.skipOutro() }
+                                .buttonStyle(.borderedProminent)
+                                .tint(themeManager.current.accent)
+                        }
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.bottom, viewModel.showControls ? 140 : 100)
+                }
+            }
+
+            // Controls overlay.
+            if viewModel.showControls {
+                VStack {
+                    topBar
+                    Spacer()
+                    centerControls
+                    Spacer()
+                    bottomBar
+                }
+            }
+
+            if let errorMessage = viewModel.errorMessage {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.largeTitle)
+                        .foregroundStyle(.orange)
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                    Button("Coba Lagi") {
+                        Task { await viewModel.loadCurrentEpisode() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Tutup") { dismiss() }
+                        .foregroundStyle(.white)
+                }
+                .padding(24)
+                .background(.black.opacity(0.8))
+                .cornerRadius(16)
+                .padding(.horizontal, 32)
+            }
+        }
+        .alert("Lanjutkan menonton?", isPresented: $viewModel.showResumePrompt) {
+            Button("Lanjutkan dari \(formatTime(Double(viewModel.resumePositionMs) / 1000))") {
+                viewModel.resumeFromSavedPosition()
+            }
+            Button("Mulai dari awal", role: .cancel) { viewModel.startFromBeginning() }
+        } message: {
+            Text("Episode \(viewModel.currentEpisode.number) sudah pernah ditonton sebagian.")
+        }
+        .task { await viewModel.loadCurrentEpisode() }
+        .onDisappear { viewModel.pauseForBackground() }
+        .toolbar(.hidden, for: .navigationBar)
+        .statusBar(hidden: !viewModel.showControls)
+    }
+
+    // MARK: - Controls
+
+    private var topBar: some View {
+        HStack {
+            Button { viewModel.pauseForBackground(); dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    .background(.black.opacity(0.5))
+                    .clipShape(Circle())
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(anime.displayTitle)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                Text("Episode \(viewModel.currentEpisode.number)" +
+                     (viewModel.currentServerName.isEmpty ? "" : " • \(viewModel.currentServerName)"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer()
+            Menu {
+                Button("HiAnime") { viewModel.switchServer(.hianime) }
+                Button("HiAnimes.se") { viewModel.switchServer(.hianimesSe) }
+                Button("AniChan") { viewModel.switchServer(.anichan) }
+                Button("Otakudesu") { viewModel.switchServer(.otakudesu) }
+            } label: {
+                Text("Server")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.5))
+                    .cornerRadius(14)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    private var centerControls: some View {
+        HStack(spacing: 48) {
+            Button { viewModel.seekBy(-10) } label: {
+                Image(systemName: "gobackward.10")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.white)
+            }
+            Button { viewModel.togglePlayPause() } label: {
+                Image(systemName: viewModel.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(.white)
+            }
+            Button { viewModel.seekBy(10) } label: {
+                Image(systemName: "goforward.10")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.white)
+            }
+        }
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text(formatTime(viewModel.currentTime))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white)
+                Slider(value: Binding(
+                    get: { viewModel.currentTime },
+                    set: { viewModel.seek(to: $0) }),
+                       in: 0...(viewModel.duration > 0 ? viewModel.duration : 1))
+                    .tint(themeManager.current.accent)
+                Text(formatTime(viewModel.duration))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+            HStack(spacing: 20) {
+                Button { viewModel.playPreviousEpisode() } label: {
+                    Image(systemName: "backward.end.fill")
+                }
+                .disabled(!viewModel.hasPreviousEpisode)
+                Menu {
+                    ForEach(speeds, id: \.self) { speed in
+                        Button("\(speed, specifier: "%.2g")×") { viewModel.setSpeed(speed) }
+                    }
+                } label: {
+                    Text("\(viewModel.playbackSpeed, specifier: "%.2g")×")
+                        .font(.system(size: 13, weight: .bold))
+                }
+                Button { viewModel.playNextEpisode() } label: {
+                    Image(systemName: "forward.end.fill")
+                }
+                .disabled(!viewModel.hasNextEpisode)
+                Spacer()
+                if viewModel.pipAvailable {
+                    Button { viewModel.togglePiP() } label: {
+                        Image(systemName: "pip.enter")
+                    }
+                }
+            }
+            .font(.system(size: 18))
+            .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+        .background(
+            LinearGradient(colors: [.clear, .black.opacity(0.7)],
+                           startPoint: .top, endPoint: .bottom)
+        )
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "00:00" }
+        let total = Int(seconds)
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
+        return String(format: "%02d:%02d", m, s)
+    }
+}

@@ -1,0 +1,332 @@
+// Shisen iOS — port of Shisen Android (GPL-3.0)
+// Copyright (C) 2026 Shisen contributors. See LICENSE for details.
+// Ported from: android/app/src/main/java/id/shisen/app/ui/detail/DetailActivity.java
+
+import SwiftUI
+
+/// Anime detail: banner, metadata, synopsis, genres, bookmark, episode list
+/// (with range tabs for long series), and franchise relations.
+/// Mirrors `DetailActivity.java`.
+struct DetailView: View {
+    var anime: Anime
+
+    @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var store: ShisenStore
+
+    @State private var episodes: [Episode] = []
+    @State private var isLoadingEpisodes = false
+    @State private var episodeError: String?
+    @State private var selectedRange = 0
+    @State private var seasons: [Anime] = []
+    @State private var movies: [Anime] = []
+    @State private var playerEpisodeIndex: Int?
+    @State private var showPlayer = false
+    @State private var isBookmarked = false
+    @State private var selectedRelation: Anime?
+
+    private let rangeSize = 100
+
+    var body: some View {
+        ZStack {
+            themeManager.current.background.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    bannerSection
+                    titleSection
+                    if !anime.genres.isEmpty { genreChips }
+                    if !anime.synopsis.isEmpty {
+                        Text(anime.synopsis)
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 16)
+                    }
+                    episodeSection
+                    if !seasons.isEmpty {
+                        relationSection(title: "Season & Series Terkait", items: seasons)
+                    }
+                    if !movies.isEmpty {
+                        relationSection(title: "Movie Terkait", items: movies)
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    store.toggleBookmark(anime)
+                    isBookmarked = store.isBookmarked(slug: anime.slug)
+                } label: {
+                    Image(systemName: isBookmarked ? "heart.fill" : "heart")
+                        .foregroundStyle(isBookmarked ? themeManager.current.accent : .primary)
+                }
+            }
+        }
+        .task { await loadAll() }
+        .onAppear { isBookmarked = store.isBookmarked(slug: anime.slug) }
+        .navigationDestination(item: $selectedRelation) { anime in
+            DetailView(anime: anime)
+        }
+        .fullScreenCover(isPresented: $showPlayer) {
+            if let idx = playerEpisodeIndex {
+                PlayerView(anime: anime, episodes: episodes, startIndex: idx)
+            }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var bannerSection: some View {
+        ZStack(alignment: .bottomLeading) {
+            AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: Rectangle().fill(themeManager.current.surface)
+                }
+            }
+            .frame(height: 220)
+            .clipped()
+            LinearGradient(colors: [.clear, themeManager.current.background.opacity(0.9)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 220)
+            HStack(alignment: .bottom, spacing: 12) {
+                AsyncImage(url: URL(string: anime.poster)) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: RoundedRectangle(cornerRadius: 8).fill(themeManager.current.surface)
+                    }
+                }
+                .frame(width: 90, height: 128)
+                .clipped()
+                .cornerRadius(8)
+                VStack(alignment: .leading, spacing: 4) {
+                    if anime.score > 0 {
+                        Label(String(format: "%.1f / 10", anime.scoreOutOfTen),
+                              systemImage: "star.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.yellow)
+                    }
+                    if anime.year > 0 {
+                        Text("\(anime.season.capitalized) \(anime.year)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.bottom, 4)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private var titleSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(anime.displayTitle)
+                .font(.system(size: 20, weight: .bold))
+            if !anime.secondaryEnglishTitle.isEmpty {
+                Text(anime.secondaryEnglishTitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 12) {
+                if !anime.format.isEmpty { metaChip(anime.format) }
+                if !anime.status.isEmpty { metaChip(anime.status) }
+                if anime.episodesCount > 0 { metaChip("\(anime.episodesCount) Episode") }
+                if !anime.studio.isEmpty { metaChip(anime.studio) }
+            }
+            if let nextDate = anime.nextAiringDate, anime.nextAiringEpisode > 0 {
+                Text("Episode \(anime.nextAiringEpisode) tayang \(nextDate.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.system(size: 12))
+                    .foregroundStyle(themeManager.current.accent)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func metaChip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(themeManager.current.surface)
+            .cornerRadius(6)
+    }
+
+    private var genreChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(anime.genres, id: \.self) { genre in
+                    Text(genre)
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(themeManager.current.surface)
+                        .cornerRadius(14)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var episodeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Episode")
+                    .font(.system(size: 17, weight: .bold))
+                Spacer()
+                if isLoadingEpisodes { ProgressView() }
+            }
+            .padding(.horizontal, 16)
+            if let episodeError {
+                Text(episodeError)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 16)
+            }
+            if episodeRanges.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(episodeRanges.indices, id: \.self) { idx in
+                            Button {
+                                selectedRange = idx
+                            } label: {
+                                Text(episodeRanges[idx])
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(selectedRange == idx
+                                                ? themeManager.current.accent
+                                                : themeManager.current.surface)
+                                    .foregroundStyle(selectedRange == idx ? .white : .primary)
+                                    .cornerRadius(14)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            ForEach(displayedEpisodes) { episode in
+                episodeRow(episode)
+            }
+        }
+    }
+
+    private func episodeRow(_ episode: Episode) -> some View {
+        let watched = store.isEpisodeWatched(slug: anime.slug, episode: episode.number)
+        let progress = store.episodeProgress(slug: anime.slug, episode: episode.number)
+        return Button {
+            if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
+                playerEpisodeIndex = idx
+                showPlayer = true
+            }
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(watched ? themeManager.current.accent : themeManager.current.surface)
+                        .frame(width: 36, height: 36)
+                    if watched {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                    } else {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.primary)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(episode.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.primary)
+                    if let progress, progress.durationMs > 0 {
+                        ProgressView(value: Double(progress.progressMs),
+                                     total: Double(progress.durationMs))
+                            .tint(themeManager.current.accent)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func relationSection(title: String, items: [Anime]) -> some View {
+        AnimeLaneView(title: title, items: items) { anime in
+            selectedRelation = anime
+        }
+    }
+
+    // MARK: - Episode ranges (mirrors DetailActivity.renderRangeTabs)
+
+    private var episodeRanges: [String] {
+        guard !episodes.isEmpty else { return [] }
+        var ranges: [String] = []
+        var start = episodes.first!.number
+        while start <= episodes.last!.number {
+            let end = min(start + rangeSize - 1, episodes.last!.number)
+            ranges.append("\(start)-\(end)")
+            start = end + 1
+        }
+        return ranges
+    }
+
+    private var displayedEpisodes: [Episode] {
+        guard !episodes.isEmpty else { return [] }
+        let start = episodes.first!.number + selectedRange * rangeSize
+        let end = min(start + rangeSize - 1, episodes.last!.number)
+        return episodes.filter { $0.number >= start && $0.number <= end }
+    }
+
+    // MARK: - Loading (mirrors DetailActivity.loadAccurateEpisodes)
+
+    private func loadAll() async {
+        await loadEpisodes()
+        if anime.id > 0 {
+            if let relations = try? await AniListClient.getRelations(animeId: anime.id,
+                                                                      searchTitle: anime.displayTitle) {
+                seasons = settings.filterSafe(relations.seasons)
+                movies = settings.filterSafe(relations.movies)
+            }
+        }
+    }
+
+    private func loadEpisodes() async {
+        isLoadingEpisodes = true
+        episodeError = nil
+        defer { isLoadingEpisodes = false }
+
+        // Tier 1: HiAnime by title search.
+        let primaryQuery = (!anime.title.isEmpty && anime.title.lowercased() != "null")
+            ? anime.title : anime.romajiTitle
+        if let results = try? await HiAnimeClient.searchAnime(primaryQuery),
+           let slug = TitleMatcher.pickBestSlug(candidates: results, anime: anime,
+                                                target: primaryQuery, alt: anime.romajiTitle),
+           let eps = try? await HiAnimeClient.getEpisodes(slug: slug), !eps.isEmpty {
+            episodes = eps
+            return
+        }
+        // Tier 2: AniChan by AniList id.
+        let anilistId = anime.anilistId > 0 ? anime.anilistId : anime.id
+        if anilistId > 0, let eps = try? await AniChanClient.getEpisodes(anilistId: anilistId), !eps.isEmpty {
+            episodes = eps
+            return
+        }
+        // Tier 3: Otakudesu by title search.
+        if let results = try? await OtakudesuScraper.searchAnime(primaryQuery),
+           let slug = TitleMatcher.pickBestSlug(candidates: results, anime: anime,
+                                                target: primaryQuery, alt: anime.romajiTitle),
+           let eps = try? await OtakudesuScraper.getEpisodes(slug: slug), !eps.isEmpty {
+            episodes = eps
+            return
+        }
+        episodeError = "Daftar episode tidak ditemukan di semua sumber."
+    }
+}

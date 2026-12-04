@@ -1,0 +1,253 @@
+// Shisen iOS — port of Shisen Android (GPL-3.0)
+// Copyright (C) 2026 Shisen contributors. See LICENSE for details.
+// Ported from: android/app/src/main/java/id/shisen/app/ui/catalog/CatalogActivity.java
+//              + data/service/AniListClient.java (getCatalogCrossFiltered)
+
+import SwiftUI
+
+/// Browse catalog with cross filters (format / sort / year / season / status).
+/// Mirrors CatalogActivity + `AniListClient.getCatalogCrossFiltered`.
+struct CatalogView: View {
+    @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var settings: AppSettings
+
+    @State private var items: [Anime] = []
+    @State private var page = 1
+    @State private var hasNextPage = true
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    @State private var format = "TV"
+    @State private var sort = "POPULARITY_DESC"
+    @State private var season = "ANY"
+    @State private var status = "ANY"
+    @State private var year = "ANY"
+    @State private var selectedAnime: Anime?
+
+    private let formats = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"]
+    private let sorts = ["POPULARITY_DESC", "TRENDING_DESC", "SCORE_DESC",
+                         "START_DATE_DESC", "FAVOURITES_DESC"]
+    private let seasons = ["ANY", "WINTER", "SPRING", "SUMMER", "FALL"]
+    private let statuses = ["ANY", "RELEASING", "FINISHED", "NOT_YET_RELEASED", "CANCELLED"]
+    private var years: [String] {
+        var list = ["ANY"]
+        let current = Calendar.current.component(.year, from: Date())
+        for y in (1960...current).reversed() { list.append(String(y)) }
+        return list
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                themeManager.current.background.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    filterBar
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .padding()
+                    }
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
+                                  spacing: 16) {
+                            ForEach(items) { anime in
+                                Button { selectedAnime = anime } label: {
+                                    AnimeCardView(anime: anime)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(16)
+                        if hasNextPage && !items.isEmpty {
+                            Button {
+                                Task { await loadMore() }
+                            } label: {
+                                if isLoading { ProgressView() } else { Text("Muat Lebih Banyak") }
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.bottom, 24)
+                        }
+                        if isLoading && items.isEmpty {
+                            ProgressView().padding(.top, 40)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Katalog")
+            .navigationDestination(item: $selectedAnime) { anime in
+                DetailView(anime: anime)
+            }
+            .task { if items.isEmpty { await reload() } }
+        }
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                filterPicker("Format", selection: $format, options: formats)
+                filterPicker("Urutkan", selection: $sort, options: sorts)
+                filterPicker("Musim", selection: $season, options: seasons)
+                filterPicker("Status", selection: $status, options: statuses)
+                filterPicker("Tahun", selection: $year, options: years)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func filterPicker(_ label: String, selection: Binding<String>,
+                              options: [String]) -> some View {
+        Menu {
+            ForEach(options, id: \.self) { option in
+                Button(option) {
+                    selection.wrappedValue = option
+                    Task { await reload() }
+                }
+            }
+        } label: {
+            Text("\(label): \(selection.wrappedValue)")
+                .font(.system(size: 12, weight: .semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(themeManager.current.surface)
+                .cornerRadius(14)
+        }
+    }
+
+    private func reload() async {
+        page = 1
+        hasNextPage = true
+        items = []
+        await loadPage()
+    }
+
+    private func loadMore() async {
+        guard hasNextPage else { return }
+        page += 1
+        await loadPage()
+    }
+
+    private func loadPage() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let result = try await AniListClient.getCatalogCrossFiltered(
+                format: format, sort: sort, year: year == "ANY" ? nil : year,
+                season: season == "ANY" ? nil : season,
+                status: status == "ANY" ? nil : status,
+                page: page, perPage: 30)
+            items.append(contentsOf: settings.filterSafe(result.items))
+            hasNextPage = result.hasNextPage
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Genre browser
+
+/// Grid of all 82 genres; tapping one opens a filtered catalog.
+struct GenreView: View {
+    @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var settings: AppSettings
+
+    @State private var items: [Anime] = []
+    @State private var page = 1
+    @State private var hasNextPage = true
+    @State private var isLoading = false
+    @State private var selectedGenre: String?
+    @State private var selectedAnime: Anime?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                themeManager.current.background.ignoresSafeArea()
+                if selectedGenre == nil {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)],
+                                  spacing: 10) {
+                            ForEach(Genre.all, id: \.self) { genre in
+                                Button {
+                                    selectedGenre = genre.title
+                                    Task { await reload() }
+                                } label: {
+                                    Text(genre.title)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(themeManager.current.surface)
+                                        .cornerRadius(10)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .navigationTitle("Genre")
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
+                                  spacing: 16) {
+                            ForEach(items) { anime in
+                                Button { selectedAnime = anime } label: {
+                                    AnimeCardView(anime: anime)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(16)
+                        if hasNextPage && !items.isEmpty {
+                            Button { Task { await loadMore() } } label: {
+                                if isLoading { ProgressView() } else { Text("Muat Lebih Banyak") }
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.bottom, 24)
+                        }
+                        if isLoading && items.isEmpty { ProgressView().padding(.top, 40) }
+                    }
+                    .navigationTitle(selectedGenre ?? "")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Semua Genre") {
+                                selectedGenre = nil
+                                items = []
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationDestination(item: $selectedAnime) { anime in
+                DetailView(anime: anime)
+            }
+        }
+    }
+
+    private func reload() async {
+        page = 1
+        hasNextPage = true
+        items = []
+        await loadPage()
+    }
+
+    private func loadMore() async {
+        guard hasNextPage else { return }
+        page += 1
+        await loadPage()
+    }
+
+    private func loadPage() async {
+        guard let genre = selectedGenre else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let result = try await AniListClient.getCatalogCrossFiltered(
+                format: nil, sort: "POPULARITY_DESC", genre: genre, page: page, perPage: 30)
+            items.append(contentsOf: settings.filterSafe(result.items))
+            hasNextPage = result.hasNextPage
+        } catch {
+            // Keep whatever loaded so far; silent on genre list errors.
+        }
+    }
+}
