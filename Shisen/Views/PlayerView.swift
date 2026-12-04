@@ -165,6 +165,8 @@ final class PlayerViewModel: ObservableObject {
     @Published var showSkipIntro = false
     @Published var showSkipOutro = false
     @Published var isLoading = false
+    @Published var isPreparingPlayback = false
+    @Published var hasDisplayedVideoFrame = false
     @Published var errorMessage: String?
     @Published var showControls = true
     @Published var playbackSpeed: Double = 1.0
@@ -178,6 +180,7 @@ final class PlayerViewModel: ObservableObject {
     private var pipController: AVPictureInPictureController?
     private var hlsLoader: HLSResourceLoaderDelegate?
     private var itemStatusObservation: NSKeyValueObservation?
+    private var layerReadyObservation: NSKeyValueObservation?
     private var lastSaveTime: Double = 0
     private var autoSkippedInterval: String?
     private var aniSkipFetched = false
@@ -238,6 +241,10 @@ final class PlayerViewModel: ObservableObject {
             currentPreferredServer = preferredServer
             useNativePlayback = false
         }
+        isPreparingPlayback = true
+        hasDisplayedVideoFrame = false
+        hideControlsTask?.cancel()
+        showControls = true
         saveProgress()
         subtitleManager.clearCues()
         subtitleText = ""
@@ -323,13 +330,11 @@ final class PlayerViewModel: ObservableObject {
             }
             player.replaceCurrentItem(with: item)
             player.rate = Float(playbackSpeed)
-            // Watchdog: kalau item tidak kunjung siap dalam 15 detik
-            // (status tetap .unknown — loader diam, bukan gagal),
-            // perlakukan sama seperti gagal: pindah server / coba native.
-            // Tanpa ini player bisa hitam selamanya tanpa pesan apapun.
+            // A ready AVPlayerItem can still produce no video frame. Keep the
+            // controls visible and retry instead of leaving a black player.
             Task {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-                guard player.currentItem === item, item.status == .unknown,
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                guard player.currentItem === item, !hasDisplayedVideoFrame,
                       errorMessage == nil else { return }
                 await handlePlaybackFailure(source: source, error: nil)
             }
@@ -351,11 +356,13 @@ final class PlayerViewModel: ObservableObject {
             }
             scheduleHideControls()
         } catch {
+            isPreparingPlayback = false
+            isPlaying = false
             errorMessage = error.localizedDescription
         }
     }
 
-    /// Dipanggil saat item gagal (.failed) atau macet (.unknown > 15 dtk):
+    /// Dipanggil saat item gagal atau tidak menghasilkan frame video:
     /// coba server berikutnya yang belum dicoba, lalu coba pemutar native
     /// sebagai percobaan terakhir, baru tampilkan pesan error bila semua
     /// jalur sudah dicoba. Player tidak pernah diam di layar hitam.
@@ -374,6 +381,8 @@ final class PlayerViewModel: ObservableObject {
             errorMessage = "Mencoba pemutar native…"
             await loadCurrentEpisode(preferredServer: .hianime, isAutoRetry: true)
         } else {
+            isPreparingPlayback = false
+            player.pause()
             errorMessage = error?.localizedDescription
                 ?? "Gagal memutar video (server \(source.server))"
         }
@@ -449,6 +458,16 @@ final class PlayerViewModel: ObservableObject {
     // MARK: - Picture in Picture
 
     func setupPiP(layer: AVPlayerLayer) {
+        layerReadyObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.hasDisplayedVideoFrame = layer.isReadyForDisplay
+                guard layer.isReadyForDisplay else { return }
+                self.isPreparingPlayback = false
+                self.errorMessage = nil
+                self.scheduleHideControls()
+            }
+        }
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
         pipController = AVPictureInPictureController(playerLayer: layer)
         pipAvailable = pipController != nil
@@ -495,7 +514,10 @@ final class PlayerViewModel: ObservableObject {
             // siap / sedang error — kalau tidak, player terlihat hitam
             // tanpa tombol apapun dan user tidak bisa berbuat apa-apa.
             await MainActor.run {
-                if isPlaying && duration > 0 && !isLoading && errorMessage == nil {
+                if hasDisplayedVideoFrame && isPlaying
+                    && player.timeControlStatus == .playing
+                    && duration > 0 && !isLoading
+                    && !isPreparingPlayback && errorMessage == nil {
                     showControls = false
                 }
             }
@@ -626,7 +648,7 @@ struct PlayerView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { viewModel.toggleControls() }
 
-            if viewModel.isLoading {
+            if viewModel.isLoading || viewModel.isPreparingPlayback {
                 VStack(spacing: 12) {
                     ProgressView().tint(.white).scaleEffect(1.4)
                     Text(viewModel.currentServerName.isEmpty
