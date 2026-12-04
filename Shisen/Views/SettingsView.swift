@@ -87,12 +87,14 @@ struct SettingsView: View {
             HStack {
                 Text("Posisi subtitle")
                 Spacer()
-                Text("\(Int(settings.subtitleVerticalPosition * 100))%")
+                Text("\(Int(((1 - settings.subtitleVerticalPosition) * 100).rounded()))% dari bawah")
                     .foregroundStyle(.secondary)
             }
-            Slider(value: $settings.subtitleVerticalPosition, in: 0.55...0.9, step: 0.01)
-                .accessibilityLabel("Posisi subtitle")
-            Text("Posisi dihitung dari atas gambar video.")
+            Slider(value: $settings.subtitleVerticalPosition,
+                   in: AppSettings.minimumSubtitleVerticalPosition...AppSettings.maximumSubtitleVerticalPosition,
+                   step: 0.01)
+                .accessibilityLabel("Jarak subtitle dari bawah")
+            Text("Default sekitar 12% dari bawah gambar video; geser untuk menyesuaikan.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             // Delay subtitle (Android: subtitle offset picker).
