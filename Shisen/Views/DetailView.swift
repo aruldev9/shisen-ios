@@ -4,6 +4,12 @@
 
 import SwiftUI
 
+private struct PlayerSelection: Identifiable {
+    let id = UUID()
+    let episodes: [Episode]
+    let startIndex: Int
+}
+
 /// Anime detail: banner, metadata, synopsis, genres, bookmark, episode list
 /// (with range tabs for long series), and franchise relations.
 /// Mirrors `DetailActivity.java`.
@@ -20,8 +26,7 @@ struct DetailView: View {
     @State private var selectedRange = 0
     @State private var seasons: [Anime] = []
     @State private var movies: [Anime] = []
-    @State private var playerEpisodeIndex: Int?
-    @State private var showPlayer = false
+    @State private var playerSelection: PlayerSelection?
     @State private var isBookmarked = false
     @State private var selectedRelation: Anime?
 
@@ -82,10 +87,9 @@ struct DetailView: View {
         .navigationDestination(item: $selectedRelation) { anime in
             DetailView(anime: anime)
         }
-        .fullScreenCover(isPresented: $showPlayer) {
-            if let idx = playerEpisodeIndex {
-                PlayerView(anime: anime, episodes: episodes, startIndex: idx)
-            }
+        .fullScreenCover(item: $playerSelection) { selection in
+            PlayerView(anime: anime, episodes: selection.episodes,
+                       startIndex: selection.startIndex)
         }
     }
 
@@ -244,8 +248,7 @@ struct DetailView: View {
         let hasRealTitle = episode.title != "Episode \(episode.number)"
         return Button {
             if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
-                playerEpisodeIndex = idx
-                showPlayer = true
+                playerSelection = PlayerSelection(episodes: episodes, startIndex: idx)
             }
         } label: {
             VStack(spacing: 2) {
