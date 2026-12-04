@@ -12,6 +12,117 @@ import SwiftUI
 import AVKit
 import AVFoundation
 
+// MARK: - HLS resource loader (Referer on EVERY request)
+//
+// AVPlayer's AVURLAssetHTTPHeaderFieldsKey only sends headers on the first
+// (master playlist) request. Variant playlists and segments are fetched
+// without them, and the CDNs used here return 403 without a Referer —
+// verified live: hls.dramahot.top master/variant = 403 without Referer,
+// 200 with `Referer: https://zokoanime.video/` (segments on
+// hls1.drama1.cfd do not check it, but other CDNs do). Android does not hit
+// this because ExoPlayer's OkHttpDataSource sends the headers on every
+// request. The fix is a resource-loader delegate on a custom URL scheme:
+// the asset URL is rewritten https -> shisen-hls, every request (master,
+// variant, segments) comes back through here, is re-fetched with
+// URLSession + the right Referer/Origin/User-Agent, and .m3u8 bodies are
+// rewritten so absolute https URLs inside them also use the custom scheme.
+
+final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
+    private let headers: [String: String]
+    private let session: URLSession
+    private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
+    private let lock = NSLock()
+
+    init(headers: [String: String]) {
+        self.headers = headers
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 120
+        self.session = URLSession(configuration: config)
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                        shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
+        guard var url = loadingRequest.request.url else { return false }
+        // Custom scheme -> real https URL.
+        if url.scheme == "shisen-hls",
+           var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            comps.scheme = "https"
+            guard let real = comps.url else { return false }
+            url = real
+        }
+        var request = URLRequest(url: url)
+        request.setValue(ShisenHTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
+        for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+        // Byte-range requests (mp4 / seeking).
+        if let dataRequest = loadingRequest.dataRequest,
+           !dataRequest.requestsAllDataToEndOfResource {
+            let start = dataRequest.requestedOffset
+            let length = dataRequest.requestedLength
+            if length > 0 {
+                request.setValue("bytes=\(start)-\(start + Int64(length) - 1)",
+                                 forHTTPHeaderField: "Range")
+            } else if start > 0 {
+                request.setValue("bytes=\(start)-", forHTTPHeaderField: "Range")
+            }
+        }
+        let isPlaylist = url.absoluteString.contains(".m3u8")
+        let task = session.dataTask(with: request) { [weak self] data, response, error in
+            guard let self else { return }
+            if let error {
+                loadingRequest.finishLoading(with: error)
+                return
+            }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  var data else {
+                let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                loadingRequest.finishLoading(with: NSError(
+                    domain: "shisen.hls", code: code,
+                    userInfo: [NSLocalizedDescriptionKey: "HTTP \(code) untuk \(url.absoluteString)"]))
+                return
+            }
+            // Rewrite absolute https URLs inside playlists to the custom
+            // scheme so variant/segment requests also pass through here.
+            if isPlaylist, let text = String(data: data, encoding: .utf8) {
+                let rewritten = text
+                    .replacingOccurrences(of: "https://", with: "shisen-hls://")
+                    .replacingOccurrences(of: "http://", with: "shisen-hls://")
+                data = Data(rewritten.utf8)
+            }
+            if let info = loadingRequest.contentInformationRequest {
+                let lower = url.absoluteString.lowercased()
+                if lower.contains(".m3u8") {
+                    info.contentType = "application/vnd.apple.mpegurl"
+                } else if lower.contains(".ts") {
+                    // Segments are served as *.ts.jpg by dramahot — still TS.
+                    info.contentType = "video/MP2T"
+                } else if lower.contains(".mp4") {
+                    info.contentType = "video/mp4"
+                } else if let mime = http.mimeType, !mime.isEmpty {
+                    info.contentType = mime
+                }
+                info.contentLength = Int64(data.count)
+                info.isByteRangeAccessSupported = true
+            }
+            loadingRequest.dataRequest?.respond(with: data)
+            loadingRequest.finishLoading()
+        }
+        lock.lock()
+        tasks[ObjectIdentifier(loadingRequest)] = task
+        lock.unlock()
+        task.resume()
+        return true
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                        didCancel loadingRequest: AVAssetResourceLoadingRequest) {
+        lock.lock()
+        let task = tasks.removeValue(forKey: ObjectIdentifier(loadingRequest))
+        lock.unlock()
+        task?.cancel()
+    }
+}
+
 // MARK: - View model
 
 @MainActor
@@ -43,6 +154,8 @@ final class PlayerViewModel: ObservableObject {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var pipController: AVPictureInPictureController?
+    private var hlsLoader: HLSResourceLoaderDelegate?
+    private var itemStatusObservation: NSKeyValueObservation?
     private var lastSaveTime: Double = 0
     private var autoSkippedInterval: String?
     private var aniSkipFetched = false
@@ -100,9 +213,47 @@ final class PlayerViewModel: ObservableObject {
                 durationSeconds: duration)
             currentSource = source
             currentServerName = source.server
-            let asset = AVURLAsset(url: URL(string: source.url)!,
-                                   options: ["AVURLAssetHTTPHeaderFieldsKey": source.headers])
+            guard !source.url.isEmpty, let streamURL = URL(string: source.url) else {
+                throw NSError(domain: "shisen.stream", code: -10,
+                              userInfo: [NSLocalizedDescriptionKey:
+                                            "URL stream kosong / tidak valid dari server \(source.server)"])
+            }
+            // Headers for every HLS request (see HLSResourceLoaderDelegate).
+            // Fill in a Referer/Origin when the source did not carry one,
+            // the way Android's startExoPlayback does.
+            var headers = source.headers
+            let host = streamURL.host ?? ""
+            if headers["Referer"] == nil || headers["Referer"]!.isEmpty {
+                headers["Referer"] = NetworkConfig.resolveAppropriateReferer(
+                    host: host, provider: source.provider, fullURL: source.url)
+            }
+            if headers["Origin"] == nil || headers["Origin"]!.isEmpty,
+               let referer = headers["Referer"] {
+                headers["Origin"] = referer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            }
+            // Custom scheme so the resource loader sees every request.
+            var assetURL = streamURL
+            if var comps = URLComponents(url: streamURL, resolvingAgainstBaseURL: false) {
+                comps.scheme = "shisen-hls"
+                if let rewritten = comps.url { assetURL = rewritten }
+            }
+            let loader = HLSResourceLoaderDelegate(headers: headers)
+            hlsLoader = loader
+            let asset = AVURLAsset(url: assetURL)
+            asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "shisen.hls-loader"))
             let item = AVPlayerItem(asset: asset)
+            // Surface real playback failures instead of a black screen:
+            // previously nothing observed item.status, so a 403 / bad URL
+            // left the player stuck on the spinner forever.
+            itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+                Task { @MainActor in
+                    if item.status == .failed {
+                        self?.errorMessage = item.error?.localizedDescription
+                            ?? "Gagal memutar video (server \(source.server))"
+                        self?.isPlaying = false
+                    }
+                }
+            }
             player.replaceCurrentItem(with: item)
             player.rate = Float(playbackSpeed)
             // Resume prompt (mirrors PlayerActivity's resume dialog).

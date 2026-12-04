@@ -36,9 +36,12 @@ struct DetailView: View {
                     titleSection
                     if !anime.genres.isEmpty { genreChips }
                     if !anime.synopsis.isEmpty {
-                        Text(anime.synopsis)
+                        Text(HTMLHelper.cleanSynopsis(anime.synopsis))
                             .font(.system(size: 14))
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 16)
                     }
                     episodeSection

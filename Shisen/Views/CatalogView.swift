@@ -82,6 +82,36 @@ struct CatalogView: View {
         }
     }
 
+    // Human labels for the raw AniList enum values. The old code showed
+    // the raw values in the pills and in the menus ("POPULARITY_DESC",
+    // "TV_SHORT", "ANY", …) — Android maps them to readable names.
+    private static func displayLabel(_ value: String) -> String {
+        switch value {
+        case "ANY": return "Semua"
+        case "TV": return "TV"
+        case "TV_SHORT": return "TV Pendek"
+        case "MOVIE": return "Movie"
+        case "SPECIAL": return "Spesial"
+        case "OVA": return "OVA"
+        case "ONA": return "ONA"
+        case "MUSIC": return "Musik"
+        case "POPULARITY_DESC": return "Paling Populer"
+        case "TRENDING_DESC": return "Trending"
+        case "SCORE_DESC": return "Skor Tertinggi"
+        case "START_DATE_DESC": return "Rilis Terbaru"
+        case "FAVOURITES_DESC": return "Paling Difavoritkan"
+        case "WINTER": return "Musim Dingin"
+        case "SPRING": return "Musim Semi"
+        case "SUMMER": return "Musim Panas"
+        case "FALL": return "Musim Gugur"
+        case "RELEASING": return "Sedang Tayang"
+        case "FINISHED": return "Selesai"
+        case "NOT_YET_RELEASED": return "Belum Rilis"
+        case "CANCELLED": return "Dibatalkan"
+        default: return value
+        }
+    }
+
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -100,13 +130,16 @@ struct CatalogView: View {
                               options: [String]) -> some View {
         Menu {
             ForEach(options, id: \.self) { option in
-                Button(option) {
+                Button {
                     selection.wrappedValue = option
                     Task { await reload() }
+                } label: {
+                    Label(Self.displayLabel(option), systemImage:
+                            selection.wrappedValue == option ? "checkmark" : "")
                 }
             }
         } label: {
-            Text("\(label): \(selection.wrappedValue)")
+            Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)

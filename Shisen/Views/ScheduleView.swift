@@ -108,13 +108,17 @@ struct ScheduleView: View {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
-        // AniList weekday: 1 = Sunday … 7 = Saturday. Our index: 0 = Monday.
-        let anilistWeekday = (selectedDay + 2) % 7 + 1
         do {
-            let map = try await AniListClient.getSchedule()
-            entries = settings.filterSafe(map[anilistWeekday] ?? []).map {
+            // One query for this exact day (WIB), sorted by air time.
+            // The old code fetched the top-50 popular titles and grouped
+            // them, with the weekday shifted by one day, so most days
+            // showed a spinner and then an empty list.
+            let items = try await AniListClient.getScheduleForDay(selectedDay)
+            entries = settings.filterSafe(items).map {
                 ScheduleEntry(anime: $0, episode: $0.nextAiringEpisode,
-                              airingTime: $0.nextAiringDate?.formatted(date: .omitted, time: .shortened) ?? "")
+                              airingTime: $0.airingDay.isEmpty
+                                ? ($0.nextAiringDate?.formatted(date: .omitted, time: .shortened) ?? "")
+                                : $0.airingDay)
             }
         } catch {
             errorMessage = error.localizedDescription
