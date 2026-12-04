@@ -20,7 +20,8 @@ struct SettingsView: View {
     @State private var showGeminiAlert = false
     @State private var geminiAlertMessage = ""
 
-    private static let androidSourceURL = URL(string: "https://github.com/")!
+    private static let androidSourceURL = URL(string: "https://github.com/asfaraguest/shisen")!
+    private static let forkSourceURL = URL(string: "https://github.com/aruldev9/shisen-ios")!
 
     private var keysConfigured: Bool {
         Secrets.hasMegaplayKeys && Secrets.hasAniChanKeys
@@ -255,6 +256,8 @@ struct SettingsView: View {
                 Text("GPL-3.0")
                     .foregroundStyle(.secondary)
             }
+            Link("Fork by aruldev9", destination: Self.forkSourceURL)
+                .font(.footnote)
             Link("Source Android (GitHub)", destination: Self.androidSourceURL)
                 .font(.footnote)
             Text("Shisen iOS adalah port tidak resmi dari Shisen Android. Konten berasal dari sumber pihak ketiga; gunakan sesuai hukum yang berlaku.")

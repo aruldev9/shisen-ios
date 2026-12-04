@@ -8,6 +8,7 @@
 // SubtitleMergeEngine. Mirrors `GtxTranslator.translateAsync()`.
 
 import Foundation
+import NaturalLanguage
 
 enum GtxTranslator {
     /// Public Google Translate endpoints, tried in order.
@@ -72,6 +73,69 @@ enum GtxTranslator {
         }
         let joined = pieces.joined()
         return joined.components(separatedBy: separator).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+}
+
+@MainActor
+enum SynopsisTranslator {
+    private static let maximumChunkLength = 400
+
+    enum TranslationError: LocalizedError {
+        case unavailable
+
+        var errorDescription: String? {
+            "Terjemahan otomatis tidak tersedia."
+        }
+    }
+
+    private static var translatedCache: [String: String] = [:]
+
+    static func isEnglish(_ text: String) -> Bool {
+        guard text.count >= 25, text.split(whereSeparator: \.isWhitespace).count >= 5 else {
+            return false
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let language = recognizer.dominantLanguage else { return false }
+        return language == .english
+            && (recognizer.languageHypotheses(withMaximum: 1)[language] ?? 0) >= 0.6
+    }
+
+    static func translateEnglish(_ text: String) async throws -> String {
+        if let translated = translatedCache[text] { return translated }
+        var translatedChunks: [String] = []
+        for chunk in splitIntoChunks(text) {
+            let cue = SubtitleCue(startMs: 0, endMs: 1, text: chunk)
+            guard let translated = await GtxTranslator.translateBatch([cue])?.first?.text,
+                  !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw TranslationError.unavailable
+            }
+            translatedChunks.append(translated)
+        }
+        let translated = translatedChunks.joined(separator: " ")
+        translatedCache[text] = translated
+        if translatedCache.count > 100, let oldestKey = translatedCache.keys.first {
+            translatedCache.removeValue(forKey: oldestKey)
+        }
+        return translated
+    }
+
+    private static func splitIntoChunks(_ text: String) -> [String] {
+        var chunks: [String] = []
+        var current = ""
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            let word = String(word)
+            let separator = current.isEmpty ? "" : " "
+            if current.count + separator.count + word.count > maximumChunkLength,
+               !current.isEmpty {
+                chunks.append(current)
+                current = word
+            } else {
+                current += separator + word
+            }
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks
     }
 }
 

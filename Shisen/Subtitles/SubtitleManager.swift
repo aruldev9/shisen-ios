@@ -36,6 +36,8 @@ final class SubtitleManager: ObservableObject {
     }
 
     func clearCues() {
+        loadId += 1
+        isLoading = false
         cues = []
         translationError = nil
     }
@@ -65,49 +67,63 @@ final class SubtitleManager: ObservableObject {
     ///  3. Smart-merge external over builtin (offset estimation + snapping).
     ///  4. Translate unmatched builtin gaps (signs/OP/ED) via Google Translate.
     func loadFromTracks(_ tracks: [SubtitleTrack], title: String, episode: Int,
-                        isMovie: Bool = false, preferGemini: Bool = false) async {
+                        isMovie: Bool = false, preferGemini: Bool = false,
+                        preferEnglish: Bool = false) async {
         loadId += 1
         let myLoadId = loadId
         isLoading = true
         translationError = nil
         defer { if myLoadId == loadId { isLoading = false } }
 
-        // 1) Builtin tracks from the stream (usually English).
-        var builtinCues: [SubtitleCue] = []
-        var englishCues: [SubtitleCue] = []
-        for track in tracks {
-            if let text = try? await ShisenHTTPClient.getString(track.url, referer: track.referer) {
-                let parsed = SubtitleParser.parse(text)
-                builtinCues += parsed
-                if track.language.lowercased() == "en" {
-                    englishCues += parsed
-                }
-            }
-        }
-        builtinCues = SubtitleParser.mergeOverlappingCues(builtinCues)
-        englishCues = SubtitleParser.mergeOverlappingCues(englishCues)
-        guard myLoadId == loadId else { return }
-
-        // If the builtin track is already Indonesian, use it directly.
-        if !preferGemini {
-            if let idTrack = tracks.first(where: { $0.language == "id" }),
-               let text = try? await ShisenHTTPClient.getString(idTrack.url, referer: idTrack.referer) {
-                let idCues = SubtitleParser.parse(text)
-                if !idCues.isEmpty {
-                    cues = idCues
-                    activeLanguage = "id"
-                    activeEngine = .builtin
-                    activeLabel = idTrack.label
-                    return
-                }
-            }
-        }
-
-        if preferGemini
+        let useGemini = !preferEnglish && (preferGemini
             || (settings.geminiTranslationEnabled
-                && settings.defaultSubtitleLang == AppSettings.subLangID) {
+                && settings.defaultSubtitleLang == AppSettings.subLangID))
+
+        if preferEnglish {
+            guard let englishTrack = SubtitleTrack.findEnglishTrack(in: tracks) else {
+                translationError = "Subtitle English tidak tersedia untuk episode ini."
+                return
+            }
+            let englishCues = await loadCues(from: englishTrack)
+            guard myLoadId == loadId else { return }
+            guard !englishCues.isEmpty else {
+                translationError = "Subtitle English tidak berisi teks."
+                return
+            }
+            cues = englishCues
+            activeLanguage = "en"
+            activeEngine = .builtin
+            activeLabel = englishTrack.label
+            return
+        }
+
+        if !useGemini, let idTrack = SubtitleTrack.findFullIndonesianTrack(in: tracks) {
+            let idCues = await loadCues(from: idTrack)
+            guard myLoadId == loadId else { return }
+            if !idCues.isEmpty {
+                cues = idCues
+                activeLanguage = "id"
+                activeEngine = .builtin
+                activeLabel = idTrack.label
+                return
+            }
+        }
+
+        let sourceTrack = SubtitleTrack.findFallbackSourceTrack(in: tracks)
+        let sourceCues = if let sourceTrack {
+            await loadCues(from: sourceTrack)
+        } else {
+            []
+        }
+        guard myLoadId == loadId else { return }
+        let isEnglishSource = sourceTrack.map(SubtitleTrack.isEnglish) ?? false
+        let englishCues = isEnglishSource ? sourceCues : []
+        var geminiFailure: String?
+
+        if useGemini {
             if englishCues.isEmpty {
-                translationError = "Subtitle berbahasa Inggris tidak tersedia untuk diterjemahkan."
+                geminiFailure = "Track subtitle English tidak tersedia untuk diterjemahkan dengan Gemini."
+                translationError = geminiFailure
             } else {
                 do {
                     guard let apiKey = try AppSettings.geminiAPIKey(), !apiKey.isEmpty else {
@@ -126,69 +142,113 @@ final class SubtitleManager: ObservableObject {
                     return
                 } catch {
                     guard myLoadId == loadId else { return }
-                    translationError = "Gemini gagal: \(error.localizedDescription)"
+                    geminiFailure = "Gemini gagal: \(error.localizedDescription)"
+                    translationError = geminiFailure
                 }
             }
         }
 
-        // 2) External Indonesian fansubs.
-        var externalCues: [SubtitleCue] = []
-        var externalLabel = ""
         let searches: [() async -> [SubtitleSearchResult]] = [
             { await SubtitleService.searchAnimeTosho(title: title, episode: episode, isMovie: isMovie) },
             { await SubtitleService.searchOpenSubtitles(title: title, episode: episode, isMovie: isMovie) },
-            { await SubtitleService.searchKitsunekko(title: title, episode: episode) },
         ]
         for search in searches {
             let results = await search()
             guard myLoadId == loadId else { return }
             for result in results {
-                if let cues = try? await SubtitleService.downloadCues(result), !cues.isEmpty {
-                    externalCues = cues
-                    externalLabel = result.label
-                    break
+                guard Self.isIndonesianResult(result),
+                      let downloadedCues = try? await SubtitleService.downloadCues(result),
+                      !downloadedCues.isEmpty else { continue }
+                guard myLoadId == loadId else { return }
+                var finalCues = downloadedCues
+                if isEnglishSource, !englishCues.isEmpty {
+                    let offset = SubtitleMergeEngine.estimateOptimalOffset(
+                        builtinCues: englishCues, externalCues: downloadedCues)
+                    let merge = SubtitleMergeEngine.merge(
+                        builtinCues: englishCues, externalCues: downloadedCues, offsetMs: offset)
+                    if SubtitleMergeEngine.isMatchValid(
+                        merge, builtinCount: englishCues.count, externalCount: downloadedCues.count) {
+                        finalCues = merge.mergedCues
+                        let unmatched = SubtitleMergeEngine.findUnmatchedBuiltinIndices(
+                            builtinCues: englishCues, externalCues: downloadedCues, offsetMs: offset)
+                        if !unmatched.isEmpty && unmatched.count <= 180 {
+                            let gaps = unmatched.map { englishCues[$0] }
+                            if let translatedGaps = await GtxTranslator.translateBatch(gaps) {
+                                var translatedByIndex: [Int: String] = [:]
+                                for (index, cue) in zip(unmatched, translatedGaps) {
+                                    translatedByIndex[index] = cue.text
+                                }
+                                finalCues = SubtitleMergeEngine.merge(
+                                    builtinCues: englishCues,
+                                    externalCues: downloadedCues,
+                                    offsetMs: offset,
+                                    translatedGaps: translatedByIndex).mergedCues
+                            }
+                        }
+                    }
                 }
+                guard myLoadId == loadId else { return }
+                cues = finalCues
+                activeLanguage = "id"
+                activeEngine = .fansub
+                activeLabel = result.label
+                if let geminiFailure {
+                    translationError = "\(geminiFailure) Memakai subtitle Indonesia dari \(result.label)."
+                }
+                return
             }
-            if !externalCues.isEmpty { break }
         }
 
-        // 3) Smart merge.
-        if externalCues.isEmpty {
-            cues = builtinCues
-            activeLanguage = tracks.first?.language ?? "en"
+        await finishIndonesianFallback(
+            sourceCues: sourceCues, isEnglishSource: isEnglishSource,
+            loadId: myLoadId, geminiFailure: geminiFailure)
+    }
+
+    private func finishIndonesianFallback(sourceCues: [SubtitleCue],
+                                          isEnglishSource: Bool,
+                                          loadId myLoadId: Int,
+                                          geminiFailure: String?) async {
+        guard myLoadId == loadId else { return }
+        guard !sourceCues.isEmpty, isEnglishSource else {
+            cues = []
+            activeLanguage = "id"
             activeEngine = .builtin
-            activeLabel = tracks.first?.label ?? ""
+            activeLabel = ""
+            translationError = geminiFailure
+                ?? "Subtitle Bahasa Indonesia tidak ditemukan. Coba server lain atau pilih Gemini AI."
             return
         }
-        let offset = SubtitleMergeEngine.estimateOptimalOffset(builtinCues: builtinCues,
-                                                               externalCues: externalCues)
-        var merged = SubtitleMergeEngine.merge(builtinCues: builtinCues,
-                                               externalCues: externalCues, offsetMs: offset)
-        // 4) Translate unmatched builtin gaps, then re-merge with translations.
-        if SubtitleMergeEngine.isMatchValid(merged, builtinCount: builtinCues.count,
-                                            externalCount: externalCues.count) {
-            let unmatched = SubtitleMergeEngine.findUnmatchedBuiltinIndices(
-                builtinCues: builtinCues, externalCues: externalCues, offsetMs: offset)
-            if !unmatched.isEmpty {
-                let gapCues = unmatched.map { builtinCues[$0] }
-                if let translated = await GtxTranslator.translateBatch(gapCues) {
-                    var translatedGaps: [Int: String] = [:]
-                    for (idx, cue) in zip(unmatched, translated) { translatedGaps[idx] = cue.text }
-                    merged = SubtitleMergeEngine.merge(builtinCues: builtinCues,
-                                                       externalCues: externalCues, offsetMs: offset,
-                                                       translatedGaps: translatedGaps)
-                }
-            }
-            cues = merged.mergedCues
+
+        if let translated = await GtxTranslator.translateBatch(sourceCues), !translated.isEmpty {
+            guard myLoadId == loadId else { return }
+            cues = translated
             activeLanguage = "id"
-            activeEngine = .fansub
-            activeLabel = externalLabel
+            activeEngine = .translated
+            activeLabel = "Bahasa Indonesia (Google Translate)"
+            if let geminiFailure {
+                translationError = "\(geminiFailure) Memakai terjemahan Google."
+            }
         } else {
-            // Merge does not match (wrong anime/season/episode): fall back to builtin.
-            cues = builtinCues
-            activeLanguage = tracks.first?.language ?? "en"
+            guard myLoadId == loadId else { return }
+            cues = sourceCues
+            activeLanguage = "en"
             activeEngine = .builtin
-            activeLabel = tracks.first?.label ?? ""
+            activeLabel = "English (Cadangan)"
+            translationError = geminiFailure
+                ?? "Subtitle Indonesia tidak ditemukan; subtitle English dipakai sementara."
         }
+    }
+
+    private func loadCues(from track: SubtitleTrack) async -> [SubtitleCue] {
+        guard let text = try? await ShisenHTTPClient.getString(track.url, referer: track.referer) else {
+            return []
+        }
+        return SubtitleParser.mergeOverlappingCues(SubtitleParser.parse(text))
+    }
+
+    private static func isIndonesianResult(_ result: SubtitleSearchResult) -> Bool {
+        let label = result.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return label.hasPrefix("[id]") || label.contains("indonesia")
+            || label.contains("indonesian") || label.contains("bahasa")
     }
 }

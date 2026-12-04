@@ -29,6 +29,9 @@ struct DetailView: View {
     @State private var playerSelection: PlayerSelection?
     @State private var isBookmarked = false
     @State private var selectedRelation: Anime?
+    @State private var translatedSynopsis: String?
+    @State private var isTranslatingSynopsis = false
+    @State private var synopsisTranslationError: String?
 
     private let rangeSize = 100
 
@@ -48,15 +51,7 @@ struct DetailView: View {
                         bannerSection
                         titleSection
                         if !anime.genres.isEmpty { genreChips }
-                        if !anime.synopsis.isEmpty {
-                            Text(HTMLHelper.cleanSynopsis(anime.synopsis))
-                                .font(.system(size: 14))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 16)
-                        }
+                        if !anime.synopsis.isEmpty { synopsisSection }
                         episodeSection
                         if !seasons.isEmpty {
                             relationSection(title: "Season & Series Terkait", items: seasons)
@@ -83,6 +78,7 @@ struct DetailView: View {
             }
         }
         .task { await loadAll() }
+        .task { await translateSynopsisIfNeeded() }
         .onAppear { isBookmarked = store.isBookmarked(slug: anime.slug) }
         .navigationDestination(item: $selectedRelation) { anime in
             DetailView(anime: anime)
@@ -94,6 +90,40 @@ struct DetailView: View {
     }
 
     // MARK: - Sections
+
+    private var synopsisSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(translatedSynopsis ?? HTMLHelper.cleanSynopsis(anime.synopsis))
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if isTranslatingSynopsis {
+                Label("Menerjemahkan sinopsis ke Bahasa Indonesia…", systemImage: "text.bubble")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if let synopsisTranslationError {
+                Text(synopsisTranslationError)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func translateSynopsisIfNeeded() async {
+        let synopsis = HTMLHelper.cleanSynopsis(anime.synopsis)
+        guard SynopsisTranslator.isEnglish(synopsis) else { return }
+        isTranslatingSynopsis = true
+        defer { isTranslatingSynopsis = false }
+        do {
+            translatedSynopsis = try await SynopsisTranslator.translateEnglish(synopsis)
+        } catch {
+            synopsisTranslationError = "Terjemahan gagal; sinopsis asli tetap ditampilkan."
+        }
+    }
 
     private var bannerSection: some View {
         ZStack(alignment: .bottomLeading) {

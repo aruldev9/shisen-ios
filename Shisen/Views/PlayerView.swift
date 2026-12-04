@@ -11,6 +11,7 @@
 import SwiftUI
 import AVKit
 import AVFoundation
+import UIKit
 import UniformTypeIdentifiers
 
 // MARK: - HLS resource loader (Referer on EVERY request)
@@ -151,14 +152,25 @@ final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
 final class PlayerViewModel: ObservableObject {
     enum SubtitleChoice: String, CaseIterable {
         case automatic
+        case english
         case gemini
         case off
 
         var title: String {
             switch self {
-            case .automatic: "Otomatis"
+            case .automatic: "Indonesia (Otomatis)"
+            case .english: "English"
             case .gemini: "Gemini AI"
             case .off: "Mati"
+            }
+        }
+
+        var shortTitle: String {
+            switch self {
+            case .automatic: "ID"
+            case .english: "EN"
+            case .gemini: "AI"
+            case .off: "CC"
             }
         }
     }
@@ -179,6 +191,7 @@ final class PlayerViewModel: ObservableObject {
     @Published var subtitleChoice: SubtitleChoice = .automatic
     @Published var subtitleText = ""
     @Published var subtitleTranslationError: String?
+    @Published var isLoadingSubtitle = false
     @Published var showSkipIntro = false
     @Published var showSkipOutro = false
     @Published var isLoading = false
@@ -215,6 +228,8 @@ final class PlayerViewModel: ObservableObject {
         self.playbackSpeed = settings.playbackSpeed
         if settings.defaultSubtitleLang == AppSettings.subLangOff {
             self.subtitleChoice = .off
+        } else if settings.defaultSubtitleLang == AppSettings.subLangEN {
+            self.subtitleChoice = .english
         } else if settings.geminiTranslationEnabled {
             self.subtitleChoice = .gemini
         }
@@ -232,7 +247,10 @@ final class PlayerViewModel: ObservableObject {
         playbackStatusObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) {
             [weak self] player, _ in
             Task { @MainActor [weak self] in
-                self?.isPlaying = player.timeControlStatus == .playing
+                guard let self else { return }
+                let isPlaying = player.timeControlStatus == .playing
+                self.isPlaying = isPlaying
+                if isPlaying && !self.isLoading { self.isPreparingPlayback = false }
             }
         }
         endObserver = NotificationCenter.default.addObserver(
@@ -255,10 +273,12 @@ final class PlayerViewModel: ObservableObject {
         switch choice {
         case .automatic:
             subtitleManager.setEnabled(true)
+            settings.defaultSubtitleLang = AppSettings.subLangID
             settings.geminiTranslationEnabled = false
-            if settings.defaultSubtitleLang == AppSettings.subLangOff {
-                settings.defaultSubtitleLang = AppSettings.subLangID
-            }
+        case .english:
+            subtitleManager.setEnabled(true)
+            settings.defaultSubtitleLang = AppSettings.subLangEN
+            settings.geminiTranslationEnabled = false
         case .gemini:
             subtitleManager.setEnabled(true)
             settings.defaultSubtitleLang = AppSettings.subLangID
@@ -269,10 +289,25 @@ final class PlayerViewModel: ObservableObject {
             subtitleManager.clearCues()
             subtitleText = ""
             subtitleTranslationError = nil
+            isLoadingSubtitle = false
             return
         }
 
-        guard let source = currentSource else { return }
+        guard let source = currentSource else {
+            subtitleTranslationError = "Stream belum siap untuk memuat subtitle."
+            return
+        }
+        await loadSubtitles(
+            from: source,
+            preferGemini: choice == .gemini,
+            preferEnglish: choice == .english)
+    }
+
+    private func loadSubtitles(from source: StreamSource,
+                               preferGemini: Bool,
+                               preferEnglish: Bool = false) async {
+        isLoadingSubtitle = true
+        defer { isLoadingSubtitle = false }
         subtitleManager.offsetMs = settings.subtitleOffsetMs
         subtitleManager.clearCues()
         subtitleTranslationError = nil
@@ -280,7 +315,8 @@ final class PlayerViewModel: ObservableObject {
             source.subtitles,
             title: anime.displayTitle,
             episode: currentEpisode.number,
-            preferGemini: choice == .gemini)
+            preferGemini: preferGemini,
+            preferEnglish: preferEnglish)
         subtitleTranslationError = subtitleManager.translationError
         subtitleText = subtitleManager.currentText(at: Int64(currentTime * 1000))
     }
@@ -297,7 +333,9 @@ final class PlayerViewModel: ObservableObject {
             currentPreferredServer = preferredServer
             useHLSResourceLoader = false
         }
+        currentServerName = ""
         isPreparingPlayback = true
+        isLoadingSubtitle = false
         saveProgress()
         subtitleManager.clearCues()
         subtitleTranslationError = nil
@@ -388,6 +426,7 @@ final class PlayerViewModel: ObservableObject {
                 }
             }
             player.replaceCurrentItem(with: item)
+            isLoading = false
             itemSizeObservation = item.observe(\.presentationSize, options: [.initial, .new]) {
                 [weak self] item, _ in
                     Task { @MainActor [weak self] in
@@ -419,10 +458,10 @@ final class PlayerViewModel: ObservableObject {
             subtitleManager.offsetMs = settings.subtitleOffsetMs
             if settings.defaultSubtitleLang != AppSettings.subLangOff {
                 subtitleManager.setEnabled(true)
-                await subtitleManager.loadFromTracks(source.subtitles, title: anime.displayTitle,
-                                                     episode: currentEpisode.number,
-                                                     preferGemini: subtitleChoice == .gemini)
-                subtitleTranslationError = subtitleManager.translationError
+                await loadSubtitles(
+                    from: source,
+                    preferGemini: subtitleChoice == .gemini,
+                    preferEnglish: subtitleChoice == .english)
             } else {
                 subtitleManager.setEnabled(false)
             }
@@ -627,6 +666,25 @@ private enum VideoScalingMode: String, CaseIterable {
     }
 }
 
+private enum PlayerGestureControl {
+    case brightness
+    case volume
+
+    var title: String {
+        switch self {
+        case .brightness: "Kecerahan"
+        case .volume: "Volume"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .brightness: "sun.max.fill"
+        case .volume: "speaker.wave.2.fill"
+        }
+    }
+}
+
 private struct NativePlayerSurfaceView: UIViewControllerRepresentable {
     let player: AVPlayer
     let scalingMode: VideoScalingMode
@@ -660,13 +718,18 @@ struct PlayerView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel: PlayerViewModel
-    @AppStorage("player_video_scaling_mode") private var videoScalingModeRaw = VideoScalingMode.fit.rawValue
+    @AppStorage("player_video_scaling_mode") private var videoScalingModeRaw = VideoScalingMode.fill.rawValue
     @AppStorage("player_video_scaling_mode_migrated") private var didMigrateVideoScalingMode = false
     @State private var controlsVisible = true
     @State private var isVideoLocked = false
     @State private var isScrubbing = false
     @State private var scrubberValue = 0.0
+    @State private var activeGestureControl: PlayerGestureControl?
+    @State private var isAdjustingVideo = false
+    @State private var gestureStartValue: CGFloat = 0
+    @State private var gestureValue: CGFloat = 0
     @State private var hideControlsTask: Task<Void, Never>?
+    @State private var gestureHUDTask: Task<Void, Never>?
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -696,6 +759,14 @@ struct PlayerView: View {
                     .onTapGesture {
                         if !isVideoLocked { toggleControls() }
                     }
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 12)
+                            .onChanged { value in
+                                adjustPlayback(value, in: geometry.size)
+                            }
+                            .onEnded { _ in
+                                finishPlaybackAdjustment()
+                            })
 
                 if viewModel.isLoading || viewModel.isPreparingPlayback {
                     VStack(spacing: 12) {
@@ -726,9 +797,27 @@ struct PlayerView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Buka kunci kontrol video")
-                    .position(x: stageOrigin.x + 38,
+                    .position(x: stageOrigin.x + 68,
                               y: stageOrigin.y + stageSize.height / 2)
                     .transition(.opacity)
+                }
+
+                if viewModel.isLoadingSubtitle && viewModel.subtitleText.isEmpty {
+                    Label(
+                        viewModel.subtitleChoice == .gemini
+                            ? "Menerjemahkan dengan Gemini…"
+                            : viewModel.subtitleChoice == .english
+                                ? "Memuat subtitle English…"
+                            : "Mencari subtitle Indonesia…",
+                        systemImage: "captions.bubble")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.black.opacity(0.7), in: Capsule())
+                        .position(x: geometry.size.width / 2,
+                                  y: stageOrigin.y + stageSize.height * 0.78)
+                        .allowsHitTesting(false)
                 }
 
                 if !viewModel.subtitleText.isEmpty {
@@ -799,8 +888,30 @@ struct PlayerView: View {
                     .cornerRadius(16)
                     .padding(.horizontal, 32)
                 }
+
+                if let activeGestureControl {
+                    VStack(spacing: 8) {
+                        Image(systemName: activeGestureControl.symbol)
+                            .font(.system(size: 20, weight: .semibold))
+                        Text(activeGestureControl.title)
+                            .font(.system(size: 11, weight: .medium))
+                        Text("\(Int((gestureValue * 100).rounded()))%")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        ProgressView(value: Double(gestureValue))
+                            .tint(.white)
+                            .frame(width: 42)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(12)
+                    .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 16))
+                    .position(x: geometry.size.width * (activeGestureControl == .brightness ? 0.14 : 0.86),
+                              y: geometry.size.height / 2)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
             }
         }
+        .ignoresSafeArea()
         .background(.black)
         .alert("Lanjutkan menonton?", isPresented: $viewModel.showResumePrompt) {
             Button("Lanjutkan dari \(formatTime(Double(viewModel.resumePositionMs) / 1000))") {
@@ -821,6 +932,7 @@ struct PlayerView: View {
         }
         .onDisappear {
             hideControlsTask?.cancel()
+            gestureHUDTask?.cancel()
             InterfaceOrientationManager.set(.portrait)
         }
         .onAppear {
@@ -829,7 +941,7 @@ struct PlayerView: View {
         }
         .interactiveDismissDisabled()
         .toolbar(.hidden, for: .navigationBar)
-        .statusBar(hidden: false)
+        .statusBar(hidden: true)
     }
 
     // MARK: - Controls
@@ -854,7 +966,7 @@ struct PlayerView: View {
                 Spacer(minLength: 0)
                 timelineControls
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 44)
             .padding(.vertical, 10)
         }
     }
@@ -921,7 +1033,7 @@ struct PlayerView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button { closePlayer() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
@@ -954,74 +1066,131 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Kunci kontrol video")
 
-            Menu {
-                Section("Ukuran video") {
-                    ForEach(VideoScalingMode.allCases, id: \.self) { mode in
-                        Button {
-                            videoScalingModeRaw = mode.rawValue
-                        } label: {
-                            Label(mode.title,
-                                  systemImage: videoScalingMode == mode ? "checkmark" : "circle")
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "aspectratio")
-                    Text(videoScalingMode.shortTitle)
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .frame(height: 42)
-                .background(.black.opacity(0.52), in: Capsule())
-            }
-            .accessibilityLabel("Ukuran video: \(videoScalingMode.shortTitle)")
-
-            Menu {
-                Section("Server") {
-                    Button("HiAnime") { viewModel.switchServer(.hianime) }
-                    Button("HiAnimes.se") { viewModel.switchServer(.hianimesSe) }
-                    Button("AniChan") { viewModel.switchServer(.anichan) }
-                    Button("Otakudesu") { viewModel.switchServer(.otakudesu) }
-                }
-                Section("Kecepatan") {
-                    ForEach(speeds, id: \.self) { speed in
-                        Button("\(speed, specifier: "%.2g")×") { viewModel.setSpeed(speed) }
-                    }
-                }
-                Section("Subtitle") {
-                    ForEach(PlayerViewModel.SubtitleChoice.allCases, id: \.self) { choice in
-                        Button {
-                            Task { await viewModel.selectSubtitle(choice) }
-                        } label: {
-                            HStack {
-                                Text(choice.title)
-                                Spacer()
-                                if viewModel.subtitleChoice == choice {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-                }
-                Section("Episode") {
-                    Button("Episode sebelumnya") { viewModel.playPreviousEpisode() }
-                        .disabled(!viewModel.hasPreviousEpisode)
-                    Button("Episode berikutnya") { viewModel.playNextEpisode() }
-                        .disabled(!viewModel.hasNextEpisode)
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle.fill")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.black.opacity(0.52), in: Circle())
-            }
-            .accessibilityLabel("Pengaturan player")
+            videoScalingMenu
+            sourceMenu
+            speedMenu
+            subtitleMenu
+            episodeMenu
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
+    }
+
+    private var videoScalingMenu: some View {
+        Menu {
+            Section("Ukuran video") {
+                ForEach(VideoScalingMode.allCases, id: \.self) { mode in
+                    Button {
+                        videoScalingModeRaw = mode.rawValue
+                    } label: {
+                        Label(mode.title,
+                              systemImage: videoScalingMode == mode ? "checkmark" : "circle")
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "aspectratio")
+                Text(videoScalingMode.shortTitle)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .frame(height: 42)
+            .background(.black.opacity(0.52), in: Capsule())
+        }
+        .accessibilityLabel("Ukuran video: \(videoScalingMode.shortTitle)")
+    }
+
+    private var sourceMenu: some View {
+        Menu {
+            Button("HiAnime") { viewModel.switchServer(.hianime) }
+            Button("HiAnimes.se") { viewModel.switchServer(.hianimesSe) }
+            Button("AniChan") { viewModel.switchServer(.anichan) }
+            Button("Otakudesu") { viewModel.switchServer(.otakudesu) }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                Text("Server")
+            }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 9)
+                .frame(height: 42)
+                .background(.black.opacity(0.52), in: Capsule())
+        }
+        .accessibilityLabel("Pilih sumber video")
+    }
+
+    private var speedMenu: some View {
+        Menu {
+            ForEach(speeds, id: \.self) { speed in
+                Button {
+                    viewModel.setSpeed(speed)
+                } label: {
+                    HStack {
+                        Text("\(speed, specifier: "%.2g")×")
+                        Spacer()
+                        if viewModel.playbackSpeed == speed {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text("\(viewModel.playbackSpeed, specifier: "%.2g")×")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .frame(height: 42)
+                .background(.black.opacity(0.52), in: Capsule())
+        }
+        .accessibilityLabel("Kecepatan pemutaran")
+    }
+
+    private var subtitleMenu: some View {
+        Menu {
+            ForEach(PlayerViewModel.SubtitleChoice.allCases, id: \.self) { choice in
+                Button {
+                    Task { await viewModel.selectSubtitle(choice) }
+                } label: {
+                    HStack {
+                        Text(choice.title)
+                        Spacer()
+                        if viewModel.subtitleChoice == choice {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "text.bubble")
+                Text(viewModel.subtitleChoice.shortTitle)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .frame(height: 42)
+            .background(.black.opacity(0.52), in: Capsule())
+        }
+        .accessibilityLabel("Pilih subtitle: \(viewModel.subtitleChoice.title)")
+    }
+
+    private var episodeMenu: some View {
+        Menu {
+            Button("Episode sebelumnya") { viewModel.playPreviousEpisode() }
+                .disabled(!viewModel.hasPreviousEpisode)
+            Button("Episode berikutnya") { viewModel.playNextEpisode() }
+                .disabled(!viewModel.hasNextEpisode)
+        } label: {
+            Image(systemName: "ellipsis.circle.fill")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 42)
+                .background(.black.opacity(0.52), in: Circle())
+        }
+        .accessibilityLabel("Navigasi episode")
     }
 
     private func videoStageSize(in container: CGSize) -> CGSize {
@@ -1062,6 +1231,45 @@ struct PlayerView: View {
     private func unlockVideoControls() {
         isVideoLocked = false
         revealControlsAndScheduleHide()
+    }
+
+    private func adjustPlayback(_ gesture: DragGesture.Value, in size: CGSize) {
+        guard !isVideoLocked, size.height > 0,
+              abs(gesture.translation.height) > abs(gesture.translation.width) else { return }
+
+        if !isAdjustingVideo {
+            isAdjustingVideo = true
+            activeGestureControl = gesture.startLocation.x < size.width / 2 ? .brightness : .volume
+            gestureStartValue = activeGestureControl == .brightness
+                ? UIScreen.main.brightness
+                : CGFloat(viewModel.player.volume)
+            gestureValue = gestureStartValue
+        }
+
+        guard let activeGestureControl else { return }
+        gestureHUDTask?.cancel()
+        let change = -gesture.translation.height / size.height * 0.8
+        gestureValue = min(max(gestureStartValue + change, 0), 1)
+        switch activeGestureControl {
+        case .brightness:
+            UIScreen.main.brightness = gestureValue
+        case .volume:
+            viewModel.player.volume = Float(gestureValue)
+        }
+    }
+
+    private func finishPlaybackAdjustment() {
+        guard isAdjustingVideo else { return }
+        isAdjustingVideo = false
+        gestureHUDTask?.cancel()
+        gestureHUDTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                activeGestureControl = nil
+            }
+            gestureHUDTask = nil
+        }
     }
 
     private func toggleControls() {
