@@ -159,17 +159,25 @@ enum GeminiSubtitleTranslator {
         case apiKeyMissing
         case invalidModel
         case invalidResponse
+        case rateLimited
+        case serviceUnavailable
 
         var errorDescription: String? {
             switch self {
             case .apiKeyMissing: return "API key Gemini belum disimpan."
             case .invalidModel: return "Nama model Gemini tidak valid."
             case .invalidResponse: return "Respons Gemini tidak berisi terjemahan subtitle yang valid."
+            case .rateLimited:
+                return "Kuota atau batas permintaan Gemini tercapai. Tunggu sebentar atau cek kuota di AI Studio."
+            case .serviceUnavailable:
+                return "Layanan Gemini sedang bermasalah. Coba lagi sebentar."
             }
         }
     }
 
-    private static let batchSize = 30
+    private static let batchSize = 40
+    private static let maximumConcurrentRequests = 2
+    private static let maximumRetries = 2
     private static let defaultPrompt = """
     You are an experienced anime subtitle translator. Translate each English subtitle into natural, concise Indonesian that fits the scene. Preserve names, honorifics, intent, and meaning. Do not add explanations or combine lines. Return only a JSON array of strings, with exactly one translated string per input line, in the same order.
     """
@@ -192,13 +200,46 @@ enum GeminiSubtitleTranslator {
             throw TranslationError.invalidModel
         }
 
-        var translatedCues: [SubtitleCue] = []
-        for start in stride(from: 0, to: cues.count, by: batchSize) {
+        let chunks = stride(from: 0, to: cues.count, by: batchSize).map { start in
             let end = min(start + batchSize, cues.count)
-            let chunk = Array(cues[start..<end])
-            let translated = try await translateChunk(
-                chunk, apiKey: key, model: encodedModel, customPrompt: customPrompt)
-            guard translated.count == chunk.count else { throw TranslationError.invalidResponse }
+            return Array(cues[start..<end])
+        }
+
+        var translatedChunks = Array<[String]?>(repeating: nil, count: chunks.count)
+        try await withThrowingTaskGroup(of: (Int, [String]).self) { group in
+            var nextChunk = 0
+            let initialRequestCount = min(maximumConcurrentRequests, chunks.count)
+            for _ in 0..<initialRequestCount {
+                let index = nextChunk
+                nextChunk += 1
+                let chunk = chunks[index]
+                group.addTask {
+                    let translated = try await translateChunk(
+                        chunk, apiKey: key, model: encodedModel, customPrompt: customPrompt)
+                    return (index, translated)
+                }
+            }
+
+            while let (index, translated) = try await group.next() {
+                translatedChunks[index] = translated
+                if nextChunk < chunks.count {
+                    let index = nextChunk
+                    nextChunk += 1
+                    let chunk = chunks[index]
+                    group.addTask {
+                        let translated = try await translateChunk(
+                            chunk, apiKey: key, model: encodedModel, customPrompt: customPrompt)
+                        return (index, translated)
+                    }
+                }
+            }
+        }
+
+        var translatedCues: [SubtitleCue] = []
+        for (index, chunk) in chunks.enumerated() {
+            guard let translated = translatedChunks[index], translated.count == chunk.count else {
+                throw TranslationError.invalidResponse
+            }
             translatedCues += zip(chunk, translated).map { cue, text in
                 SubtitleCue(startMs: cue.startMs, endMs: cue.endMs, text: text)
             }
@@ -232,8 +273,8 @@ enum GeminiSubtitleTranslator {
             ],
         ]
         let endpoint = "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
-        let response = try await ShisenHTTPClient.postJSON(
-            endpoint, jsonObject: body, headers: ["x-goog-api-key": apiKey])
+        let response = try await postJSONWithRetry(
+            endpoint, jsonObject: body, apiKey: apiKey)
         guard let data = response.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let candidates = root["candidates"] as? [[String: Any]],
@@ -253,5 +294,30 @@ enum GeminiSubtitleTranslator {
             throw TranslationError.invalidResponse
         }
         return translated.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    private static func postJSONWithRetry(
+        _ endpoint: String,
+        jsonObject: [String: Any],
+        apiKey: String
+    ) async throws -> String {
+        var retryCount = 0
+        while true {
+            do {
+                return try await ShisenHTTPClient.postJSON(
+                    endpoint, jsonObject: jsonObject, headers: ["x-goog-api-key": apiKey])
+            } catch ShisenHTTPClient.HTTPError.badStatus(let status, _)
+                where status == 429 || (500...599).contains(status) {
+                guard retryCount < maximumRetries else {
+                    if status == 429 { throw TranslationError.rateLimited }
+                    throw TranslationError.serviceUnavailable
+                }
+                let delay: UInt64 = retryCount == 0 ? 1_000_000_000 : 2_000_000_000
+                retryCount += 1
+                try await Task.sleep(nanoseconds: delay)
+            } catch {
+                throw error
+            }
+        }
     }
 }

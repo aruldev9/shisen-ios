@@ -33,6 +33,9 @@ struct SettingsView: View {
                 themeSection
                 subtitleSection
                 aiSubtitleSection
+                geminiAPIKeySection
+                geminiModelSection
+                geminiPromptSection
                 playerSection
                 contentSection
                 streamSection
@@ -124,15 +127,22 @@ struct SettingsView: View {
     private var aiSubtitleSection: some View {
         Section("AI Subtitle (Gemini)") {
             Toggle("Terjemahkan subtitle dengan Gemini", isOn: $settings.geminiTranslationEnabled)
-            Text("Aktifkan Gemini, lalu pilih Gemini AI dari menu subtitle di player untuk menerjemahkan track Inggris. Jika gagal, subtitle lain yang tersedia akan dipakai.")
+            Text("Pilih Gemini AI di player untuk menerjemahkan subtitle Inggris. Permintaan diproses per batch dengan maksimal dua proses bersamaan.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if settings.geminiTranslationEnabled && !hasGeminiAPIKey {
-                Text("Simpan API key Gemini agar terjemahan AI dapat digunakan.")
+                Label("API key belum disimpan.", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(.orange)
             }
+            Text("Kuota mengikuti project dan model Gemini. Jika batas sementara tercapai, aplikasi akan mencoba ulang otomatis.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
 
+    private var geminiAPIKeySection: some View {
+        Section("API Key Gemini") {
             SecureField("API key Gemini", text: $geminiAPIKeyInput)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -156,19 +166,37 @@ struct SettingsView: View {
             .font(.footnote)
             .foregroundStyle(hasGeminiAPIKey ? .green : .secondary)
 
-            TextField("Model Gemini", text: $settings.geminiModel)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Instruksi tambahan (opsional)")
-                    .font(.subheadline)
-                TextEditor(text: $settings.geminiCustomPrompt)
-                    .frame(minHeight: 90)
-            }
-
             Link("Buat API key Gemini", destination: URL(string: "https://aistudio.google.com/apikey")!)
                 .font(.footnote)
+            Link("Lihat kuota & penggunaan", destination: URL(string: "https://aistudio.google.com/rate-limit?timeRange=last-28-days")!)
+                .font(.footnote)
+        }
+    }
+
+    private var geminiModelSection: some View {
+        Section("Model Gemini") {
+            TextField("Nama model", text: $settings.geminiModel)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Text("Flash Lite direkomendasikan untuk terjemahan lebih cepat.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button("Gunakan model cepat") {
+                settings.geminiModel = AppSettings.defaultGeminiModel
+            }
+            .disabled(settings.geminiModel == AppSettings.defaultGeminiModel)
+        }
+    }
+
+    private var geminiPromptSection: some View {
+        Section("Instruksi Terjemahan") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Tambahan opsional untuk gaya terjemahan.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $settings.geminiCustomPrompt)
+                    .frame(minHeight: 100)
+            }
         }
     }
 

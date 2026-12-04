@@ -107,7 +107,7 @@ struct SubtitleTrack: Identifiable, Codable, Hashable {
 }
 
 /// One timed subtitle line. Mirrors `SubtitleCue.java`.
-struct SubtitleCue: Codable, Hashable, Comparable {
+struct SubtitleCue: Codable, Hashable, Comparable, Sendable {
     /// Milliseconds.
     var startMs: Int64
     /// Milliseconds.
