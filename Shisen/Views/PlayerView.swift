@@ -173,6 +173,11 @@ final class PlayerViewModel: ObservableObject {
     // diblokir di jaringan user), bukan diam di layar hitam.
     private var failedServers: Set<StreamResolver.PreferredServer> = []
     private var currentPreferredServer: StreamResolver.PreferredServer = .hianime
+    // true = putar URL https langsung dengan AVPlayer native (header
+    // via AVURLAssetHTTPHeaderFieldsKey), tanpa resource-loader custom.
+    // Dipakai sebagai percobaan terakhir bila jalur loader gagal di
+    // semua server — membedakan masalah loader vs masalah stream/CDN.
+    private var useNativePlayback = false
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -216,6 +221,7 @@ final class PlayerViewModel: ObservableObject {
         if !isAutoRetry {
             failedServers = []
             currentPreferredServer = preferredServer
+            useNativePlayback = false
         }
         saveProgress()
         subtitleManager.clearCues()
@@ -248,41 +254,46 @@ final class PlayerViewModel: ObservableObject {
                let referer = headers["Referer"] {
                 headers["Origin"] = referer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             }
-            // Custom scheme so the resource loader sees every request.
-            var assetURL = streamURL
-            if var comps = URLComponents(url: streamURL, resolvingAgainstBaseURL: false) {
-                comps.scheme = "shisen-hls"
-                if let rewritten = comps.url { assetURL = rewritten }
+            let item: AVPlayerItem
+            if useNativePlayback {
+                // Percobaan terakhir: AVPlayer native tanpa loader.
+                let nativeAsset = AVURLAsset(url: streamURL,
+                                             options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+                item = AVPlayerItem(asset: nativeAsset)
+            } else {
+                // Custom scheme so the resource loader sees every request.
+                var assetURL = streamURL
+                if var comps = URLComponents(url: streamURL, resolvingAgainstBaseURL: false) {
+                    comps.scheme = "shisen-hls"
+                    if let rewritten = comps.url { assetURL = rewritten }
+                }
+                let loader = HLSResourceLoaderDelegate(headers: headers)
+                hlsLoader = loader
+                let asset = AVURLAsset(url: assetURL)
+                asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "shisen.hls-loader"))
+                item = AVPlayerItem(asset: asset)
             }
-            let loader = HLSResourceLoaderDelegate(headers: headers)
-            hlsLoader = loader
-            let asset = AVURLAsset(url: assetURL)
-            asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "shisen.hls-loader"))
-            let item = AVPlayerItem(asset: asset)
             // Surface real playback failures instead of a black screen:
             // previously nothing observed item.status, so a 403 / bad URL
             // left the player stuck on the spinner forever.
             itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 Task { @MainActor in
                     guard let self, item.status == .failed else { return }
-                    self.isPlaying = false
-                    // Item gagal diputar (mis. CDN diblokir / segmen tidak
-                    // bisa dibaca) — jangan diam di layar hitam: coba
-                    // server berikutnya yang belum dicoba di episode ini.
-                    self.failedServers.insert(self.currentPreferredServer)
-                    let order: [StreamResolver.PreferredServer] = [.hianime, .hianimesSe, .anichan, .otakudesu]
-                    if let next = order.first(where: { !self.failedServers.contains($0) }) {
-                        self.errorMessage = "Server \(source.server) gagal, pindah ke server lain…"
-                        self.currentPreferredServer = next
-                        await self.loadCurrentEpisode(preferredServer: next, isAutoRetry: true)
-                    } else {
-                        self.errorMessage = item.error?.localizedDescription
-                            ?? "Gagal memutar video (server \(source.server))"
-                    }
+                    await self.handlePlaybackFailure(source: source, error: item.error)
                 }
             }
             player.replaceCurrentItem(with: item)
             player.rate = Float(playbackSpeed)
+            // Watchdog: kalau item tidak kunjung siap dalam 15 detik
+            // (status tetap .unknown — loader diam, bukan gagal),
+            // perlakukan sama seperti gagal: pindah server / coba native.
+            // Tanpa ini player bisa hitam selamanya tanpa pesan apapun.
+            Task {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard player.currentItem === item, item.status == .unknown,
+                      errorMessage == nil else { return }
+                await handlePlaybackFailure(source: source, error: nil)
+            }
             // Resume prompt (mirrors PlayerActivity's resume dialog).
             if let progress = store.episodeProgress(slug: anime.slug, episode: currentEpisode.number),
                ShisenStore.shouldResume(progressMs: progress.progressMs, durationMs: progress.durationMs) {
@@ -299,6 +310,30 @@ final class PlayerViewModel: ObservableObject {
             scheduleHideControls()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Dipanggil saat item gagal (.failed) atau macet (.unknown > 15 dtk):
+    /// coba server berikutnya yang belum dicoba, lalu coba pemutar native
+    /// sebagai percobaan terakhir, baru tampilkan pesan error bila semua
+    /// jalur sudah dicoba. Player tidak pernah diam di layar hitam.
+    private func handlePlaybackFailure(source: StreamSource, error: Error?) async {
+        isPlaying = false
+        failedServers.insert(currentPreferredServer)
+        let order: [StreamResolver.PreferredServer] = [.hianime, .hianimesSe, .anichan, .otakudesu]
+        if let next = order.first(where: { !failedServers.contains($0) }) {
+            errorMessage = "Server \(source.server) gagal, pindah ke server lain…"
+            currentPreferredServer = next
+            await loadCurrentEpisode(preferredServer: next, isAutoRetry: true)
+        } else if !useNativePlayback {
+            useNativePlayback = true
+            failedServers = []
+            currentPreferredServer = .hianime
+            errorMessage = "Mencoba pemutar native…"
+            await loadCurrentEpisode(preferredServer: .hianime, isAutoRetry: true)
+        } else {
+            errorMessage = error?.localizedDescription
+                ?? "Gagal memutar video (server \(source.server))"
         }
     }
 

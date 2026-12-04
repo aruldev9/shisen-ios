@@ -240,24 +240,45 @@ struct DetailView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(watched ? themeManager.current.accent : themeManager.current.surface)
-                        .frame(width: 36, height: 36)
-                    if watched {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white)
-                    } else {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.primary)
+                // Thumbnail poster per episode (poster anime — HiAnime
+                // tidak menyediakan thumbnail per episode).
+                AsyncImage(url: URL(string: anime.poster)) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: RoundedRectangle(cornerRadius: 6).fill(themeManager.current.surface)
+                    }
+                }
+                .frame(width: 56, height: 80)
+                .clipped()
+                .cornerRadius(6)
+                .overlay(alignment: .center) {
+                    ZStack {
+                        Circle()
+                            .fill(.black.opacity(0.55))
+                            .frame(width: 28, height: 28)
+                        if watched {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white)
+                        } else {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white)
+                        }
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
+                    // Judul asli episode bila ada ("Let You Down"),
+                    // kalau tidak ada tampilkan "Episode N".
                     Text(episode.title)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.primary)
+                        .lineLimit(2)
+                    if episode.title != "Episode \(episode.number)" {
+                        Text("Episode \(episode.number)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
                     if let progress, progress.durationMs > 0 {
                         ProgressView(value: Double(progress.progressMs),
                                      total: Double(progress.durationMs))
