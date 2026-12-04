@@ -189,12 +189,24 @@ enum HiAnimeClient {
             list.append(ep)
         }
         // Titles from title="..." on the same element, best effort.
-        let titles = HTMLHelper.allGroups(
+        // HiAnime menaruh title SEBELUM data-number
+        // (<a title="Let You Down" ... data-number="1" ...>), jadi pola
+        // lama (data-number dulu baru title) tidak pernah cocok dan
+        // semua judul episode jatuh ke "Episode N". Coba kedua urutan.
+        let titlesAfter = HTMLHelper.allGroups(
             pattern: "data-number=[\"']([0-9]+)[\"'][^>]*title=[\"']([^\"']*)[\"']",
             in: html, groupCount: 2)
-        for t in titles {
+        for t in titlesAfter {
             if let num = Int(t[0]), let idx = list.firstIndex(where: { $0.number == num }), !t[1].isEmpty {
                 list[idx].title = HTMLHelper.decodeEntities(t[1])
+            }
+        }
+        let titlesBefore = HTMLHelper.allGroups(
+            pattern: "title=[\"']([^\"']*)[\"'][^>]*data-number=[\"']([0-9]+)[\"']",
+            in: html, groupCount: 2)
+        for t in titlesBefore {
+            if let num = Int(t[1]), let idx = list.firstIndex(where: { $0.number == num }), !t[0].isEmpty {
+                list[idx].title = HTMLHelper.decodeEntities(t[0])
             }
         }
         return list.sorted { $0.number < $1.number }
