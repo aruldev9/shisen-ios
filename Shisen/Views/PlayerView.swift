@@ -162,6 +162,7 @@ final class PlayerViewModel: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var duration: Double = 0
     @Published var subtitleText = ""
+    @Published var subtitleTranslationError: String?
     @Published var showSkipIntro = false
     @Published var showSkipOutro = false
     @Published var isLoading = false
@@ -242,6 +243,7 @@ final class PlayerViewModel: ObservableObject {
         isPreparingPlayback = true
         saveProgress()
         subtitleManager.clearCues()
+        subtitleTranslationError = nil
         subtitleText = ""
         aniSkipFetched = false
         do {
@@ -353,6 +355,7 @@ final class PlayerViewModel: ObservableObject {
             if settings.defaultSubtitleLang != AppSettings.subLangOff {
                 await subtitleManager.loadFromTracks(source.subtitles, title: anime.displayTitle,
                                                      episode: currentEpisode.number)
+                subtitleTranslationError = subtitleManager.translationError
             }
         } catch {
             isPreparingPlayback = false
@@ -598,6 +601,22 @@ struct PlayerView: View {
                         .padding(.horizontal, 24)
                         .padding(.bottom, 92)
                 }
+                .allowsHitTesting(false)
+            }
+
+            if let message = viewModel.subtitleTranslationError {
+                VStack {
+                    Text(message)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(10)
+                        .background(.black.opacity(0.75))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    Spacer()
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 56)
                 .allowsHitTesting(false)
             }
 

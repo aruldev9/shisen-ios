@@ -83,6 +83,7 @@ Cek status di aplikasi: **Pengaturan → Sumber Stream**.
 | Episode list + range tabs (>100 eps) | ✅ | HiAnime → AniChan → Otakudesu |
 | Player AVPlayer (HLS/MP4) | ✅ | |
 | Subtitle (ASS/SRT/VTT) + Smart Merge | ✅ | AnimeTosho + OpenSubtitles + Kitsunekko |
+| Terjemahan subtitle AI (Gemini) | ✅* | Opsional; pakai API key milik pengguna yang disimpan di Keychain |
 | Auto-skip OP/ED + tombol Lewati | ✅ | AniSkip + data dari server |
 | Resume prompt | ✅ | |
 | Riwayat + progress tontonan | ✅ | SwiftData |
@@ -102,13 +103,21 @@ Cek status di aplikasi: **Pengaturan → Sumber Stream**.
 | Fitur | Alasan |
 |---|---|
 | Download episode | Belum diimplementasikan (tabel `downloads` tidak di-port) |
-| AI Subtitle Service (LLM) | Butuh API key LLM milik user |
 | Varian Android TV | Tidak relevan di iOS |
 | TLS-desync / DPI-bypass | Spesifik Android (Cronet/OkHttp); iOS memakai URLSession standar |
 | Double-tap seek kiri/kanan | Diganti tombol ±10 detik di player |
 | In-app updater (APK) | Tidak relevan di iOS |
 | Notifikasi jadwal | Belum diimplementasikan |
 | Chromecast / AirPlay penuh | AirPlay tersedia via kontrol sistem; cast khusus belum ada |
+
+### Mengaktifkan terjemahan Gemini
+
+Di **Pengaturan → AI Subtitle (Gemini)**, masukkan API key dari
+`https://aistudio.google.com/apikey`, simpan, lalu aktifkan terjemahan.
+Subtitle Inggris akan diterjemahkan otomatis ke bahasa Indonesia jika subtitle
+Indonesia bawaan tidak tersedia. API key disimpan di Keychain perangkat; teks
+subtitle dikirim ke Google Gemini. Penggunaan API dapat dikenai kuota atau biaya
+sesuai akun Google.
 
 ## Arsitektur
 
@@ -136,14 +145,14 @@ Shisen/
 │   ├── InternetArchiveClient.swift Fallback stream + subtitle
 │   ├── StreamResolver.swift   Urutan resolver + negative cache
 │   ├── AniSkipClient.swift    Intro/outro (OP/ED) timing
-│   └── SubtitleService.swift  AnimeTosho, OpenSubtitles, Kitsunekko, GtxTranslator
+│   └── SubtitleService.swift  AnimeTosho, OpenSubtitles, Kitsunekko, GtxTranslator + Gemini
 ├── Subtitles/
 │   ├── SubtitleParser.swift   Parser ASS/SSA, WebVTT, SRT
 │   ├── SubtitleMergeEngine.swift Smart Merge (offset, snap, gap-fill)
 │   └── SubtitleManager.swift  Orchestrator + currentText(at:)
 ├── Store/
 │   ├── ShisenStore.swift      SwiftData: history, bookmark, progress, cache
-│   └── AppSettings.swift      Tema, subtitle, safe mode, haptics
+│   └── AppSettings.swift      Tema, subtitle, Gemini, safe mode, haptics
 ├── Themes/
 │   └── AppTheme.swift         5 tema + ThemeManager
 └── Views/

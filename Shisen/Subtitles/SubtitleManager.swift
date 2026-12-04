@@ -20,6 +20,7 @@ final class SubtitleManager: ObservableObject {
     @Published private(set) var activeLabel: String = ""
     @Published private(set) var cues: [SubtitleCue] = []
     @Published private(set) var isLoading: Bool = false
+    @Published private(set) var translationError: String?
 
     /// User subtitle timing offset in milliseconds.
     var offsetMs: Int64 = 0
@@ -33,7 +34,10 @@ final class SubtitleManager: ObservableObject {
         activeEngine = engine
     }
 
-    func clearCues() { cues = [] }
+    func clearCues() {
+        cues = []
+        translationError = nil
+    }
 
     /// Current cue text for a playback position (milliseconds).
     /// Mirrors `SubtitleManager.getCurrentText()`.
@@ -64,16 +68,23 @@ final class SubtitleManager: ObservableObject {
         loadId += 1
         let myLoadId = loadId
         isLoading = true
+        translationError = nil
         defer { if myLoadId == loadId { isLoading = false } }
 
         // 1) Builtin tracks from the stream (usually English).
         var builtinCues: [SubtitleCue] = []
+        var englishCues: [SubtitleCue] = []
         for track in tracks {
             if let text = try? await ShisenHTTPClient.getString(track.url, referer: track.referer) {
-                builtinCues += SubtitleParser.parse(text)
+                let parsed = SubtitleParser.parse(text)
+                builtinCues += parsed
+                if track.language.lowercased() == "en" {
+                    englishCues += parsed
+                }
             }
         }
         builtinCues = SubtitleParser.mergeOverlappingCues(builtinCues)
+        englishCues = SubtitleParser.mergeOverlappingCues(englishCues)
         guard myLoadId == loadId else { return }
 
         // If the builtin track is already Indonesian, use it directly.
@@ -86,6 +97,33 @@ final class SubtitleManager: ObservableObject {
                 activeEngine = .builtin
                 activeLabel = idTrack.label
                 return
+            }
+        }
+
+        if settings.geminiTranslationEnabled,
+           settings.defaultSubtitleLang == AppSettings.subLangID {
+            if englishCues.isEmpty {
+                translationError = "Subtitle berbahasa Inggris tidak tersedia untuk diterjemahkan."
+            } else {
+                do {
+                    guard let apiKey = try AppSettings.geminiAPIKey(), !apiKey.isEmpty else {
+                        throw GeminiSubtitleTranslator.TranslationError.apiKeyMissing
+                    }
+                    let translated = try await GeminiSubtitleTranslator.translateBatch(
+                        englishCues,
+                        apiKey: apiKey,
+                        model: settings.geminiModel,
+                        customPrompt: settings.geminiCustomPrompt)
+                    guard myLoadId == loadId else { return }
+                    cues = translated
+                    activeLanguage = "id"
+                    activeEngine = .translated
+                    activeLabel = "Bahasa Indonesia (Gemini · \(settings.geminiModel))"
+                    return
+                } catch {
+                    guard myLoadId == loadId else { return }
+                    translationError = "Gemini gagal: \(error.localizedDescription)"
+                }
             }
         }
 

@@ -15,6 +15,10 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
+    @State private var geminiAPIKeyInput = ""
+    @State private var hasGeminiAPIKey = false
+    @State private var showGeminiAlert = false
+    @State private var geminiAlertMessage = ""
 
     private static let androidSourceURL = URL(string: "https://github.com/")!
 
@@ -27,12 +31,19 @@ struct SettingsView: View {
             Form {
                 themeSection
                 subtitleSection
+                aiSubtitleSection
                 playerSection
                 contentSection
                 streamSection
                 aboutSection
             }
             .navigationTitle("Pengaturan")
+            .onAppear(perform: refreshGeminiKeyStatus)
+            .alert("AI Subtitle Gemini", isPresented: $showGeminiAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(geminiAlertMessage)
+            }
         }
     }
 
@@ -94,6 +105,92 @@ struct SettingsView: View {
         let s = Double(settings.subtitleOffsetMs) / 1000
         if s == 0 { return "0 dtk" }
         return String(format: "%+.1f dtk", s)
+    }
+
+    private var aiSubtitleSection: some View {
+        Section("AI Subtitle (Gemini)") {
+            Toggle("Terjemahkan subtitle dengan Gemini", isOn: $settings.geminiTranslationEnabled)
+            Text("Saat aktif dan bahasa default diatur ke Indonesia, subtitle Inggris akan diterjemahkan otomatis jika subtitle Indonesia bawaan tidak tersedia. Teks subtitle dikirim ke Google Gemini.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if settings.geminiTranslationEnabled && !hasGeminiAPIKey {
+                Text("Simpan API key Gemini agar terjemahan AI dapat digunakan.")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+
+            SecureField("API key Gemini", text: $geminiAPIKeyInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.password)
+
+            Button("Simpan API key") {
+                saveGeminiAPIKey()
+            }
+            .disabled(geminiAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            if hasGeminiAPIKey {
+                Button("Hapus API key", role: .destructive) {
+                    deleteGeminiAPIKey()
+                }
+            }
+
+            Label(
+                hasGeminiAPIKey ? "API key tersimpan di Keychain perangkat" : "API key belum diatur",
+                systemImage: hasGeminiAPIKey ? "checkmark.circle.fill" : "key"
+            )
+            .font(.footnote)
+            .foregroundStyle(hasGeminiAPIKey ? .green : .secondary)
+
+            TextField("Model Gemini", text: $settings.geminiModel)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Instruksi tambahan (opsional)")
+                    .font(.subheadline)
+                TextEditor(text: $settings.geminiCustomPrompt)
+                    .frame(minHeight: 90)
+            }
+
+            Link("Buat API key Gemini", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                .font(.footnote)
+        }
+    }
+
+    private func refreshGeminiKeyStatus() {
+        do {
+            hasGeminiAPIKey = try AppSettings.hasGeminiAPIKey()
+        } catch {
+            geminiAlertMessage = error.localizedDescription
+            showGeminiAlert = true
+        }
+    }
+
+    private func saveGeminiAPIKey() {
+        do {
+            try AppSettings.saveGeminiAPIKey(geminiAPIKeyInput)
+            geminiAPIKeyInput = ""
+            hasGeminiAPIKey = true
+            geminiAlertMessage = "API key Gemini tersimpan aman di Keychain perangkat."
+            showGeminiAlert = true
+        } catch {
+            geminiAlertMessage = error.localizedDescription
+            showGeminiAlert = true
+        }
+    }
+
+    private func deleteGeminiAPIKey() {
+        do {
+            try AppSettings.deleteGeminiAPIKey()
+            hasGeminiAPIKey = false
+            settings.geminiTranslationEnabled = false
+            geminiAlertMessage = "API key Gemini sudah dihapus."
+            showGeminiAlert = true
+        } catch {
+            geminiAlertMessage = error.localizedDescription
+            showGeminiAlert = true
+        }
     }
 
     private var playerSection: some View {

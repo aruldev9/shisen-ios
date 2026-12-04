@@ -88,3 +88,106 @@ private extension Array {
         return result
     }
 }
+
+@MainActor
+enum GeminiSubtitleTranslator {
+    enum TranslationError: LocalizedError {
+        case apiKeyMissing
+        case invalidModel
+        case invalidResponse
+
+        var errorDescription: String? {
+            switch self {
+            case .apiKeyMissing: return "API key Gemini belum disimpan."
+            case .invalidModel: return "Nama model Gemini tidak valid."
+            case .invalidResponse: return "Respons Gemini tidak berisi terjemahan subtitle yang valid."
+            }
+        }
+    }
+
+    private static let batchSize = 30
+    private static let defaultPrompt = """
+    You are an experienced anime subtitle translator. Translate each English subtitle into natural, concise Indonesian that fits the scene. Preserve names, honorifics, intent, and meaning. Do not add explanations or combine lines. Return only a JSON array of strings, with exactly one translated string per input line, in the same order.
+    """
+
+    static func translateBatch(
+        _ cues: [SubtitleCue],
+        apiKey: String,
+        model: String,
+        customPrompt: String
+    ) async throws -> [SubtitleCue] {
+        guard !cues.isEmpty else { return [] }
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { throw TranslationError.apiKeyMissing }
+        let selectedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let modelName = selectedModel.isEmpty ? AppSettings.defaultGeminiModel : selectedModel
+        let cleanModel = modelName.hasPrefix("models/") ? String(modelName.dropFirst(7)) : modelName
+        let allowedModelCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._")
+        guard let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: allowedModelCharacters),
+              !encodedModel.isEmpty else {
+            throw TranslationError.invalidModel
+        }
+
+        var translatedCues: [SubtitleCue] = []
+        for start in stride(from: 0, to: cues.count, by: batchSize) {
+            let end = min(start + batchSize, cues.count)
+            let chunk = Array(cues[start..<end])
+            let translated = try await translateChunk(
+                chunk, apiKey: key, model: encodedModel, customPrompt: customPrompt)
+            guard translated.count == chunk.count else { throw TranslationError.invalidResponse }
+            translatedCues += zip(chunk, translated).map { cue, text in
+                SubtitleCue(startMs: cue.startMs, endMs: cue.endMs, text: text)
+            }
+        }
+        return translatedCues
+    }
+
+    private static func translateChunk(
+        _ cues: [SubtitleCue],
+        apiKey: String,
+        model: String,
+        customPrompt: String
+    ) async throws -> [String] {
+        let userPrompt = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let instructions = userPrompt.isEmpty ? defaultPrompt : "\(defaultPrompt)\n\nAdditional style guidance:\n\(userPrompt)"
+        let lines = cues.enumerated().map { index, cue in
+            "\(index + 1)\t\(cue.text.replacingOccurrences(of: "\n", with: " "))"
+        }.joined(separator: "\n")
+        let body: [String: Any] = [
+            "contents": [[
+                "role": "user",
+                "parts": [["text": "\(instructions)\n\n\(lines)"]],
+            ]],
+            "generationConfig": [
+                "temperature": 0.25,
+                "responseMimeType": "application/json",
+                "responseSchema": [
+                    "type": "ARRAY",
+                    "items": ["type": "STRING"],
+                ],
+            ],
+        ]
+        let endpoint = "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
+        let response = try await ShisenHTTPClient.postJSON(
+            endpoint, jsonObject: body, headers: ["x-goog-api-key": apiKey])
+        guard let data = response.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let candidates = root["candidates"] as? [[String: Any]],
+              let content = candidates.first?["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]],
+              let text = parts.compactMap({ $0["text"] as? String }).first else {
+            throw TranslationError.invalidResponse
+        }
+
+        let jsonText = text
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let translatedData = jsonText.data(using: .utf8),
+              let translated = try? JSONSerialization.jsonObject(with: translatedData) as? [String],
+              translated.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw TranslationError.invalidResponse
+        }
+        return translated.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+}

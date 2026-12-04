@@ -3,6 +3,7 @@
 // Ported from: android/app/src/main/java/id/shisen/app/util/AppSettings.java
 
 import Foundation
+import Security
 
 /// App preferences. Mirrors `AppSettings.java` (same keys and defaults).
 @MainActor
@@ -39,6 +40,15 @@ final class AppSettings: ObservableObject {
     @Published var subtitleBackgroundEnabled: Bool {
         didSet { defaults.set(subtitleBackgroundEnabled, forKey: Self.keySubtitleBackground) }
     }
+    @Published var geminiTranslationEnabled: Bool {
+        didSet { defaults.set(geminiTranslationEnabled, forKey: Self.keyGeminiTranslationEnabled) }
+    }
+    @Published var geminiModel: String {
+        didSet { defaults.set(geminiModel, forKey: Self.keyGeminiModel) }
+    }
+    @Published var geminiCustomPrompt: String {
+        didSet { defaults.set(geminiCustomPrompt, forKey: Self.keyGeminiCustomPrompt) }
+    }
 
     static let keySafeMode = "safe_mode_enabled"
     static let keyHapticEnabled = "haptic_enabled"
@@ -48,10 +58,14 @@ final class AppSettings: ObservableObject {
     static let keySubtitleFontSize = "subtitle_font_size"
     static let keySubtitleOffset = "subtitle_offset_ms"
     static let keySubtitleBackground = "subtitle_background_enabled"
+    static let keyGeminiTranslationEnabled = "gemini_subtitle_translation_enabled"
+    static let keyGeminiModel = "gemini_subtitle_model"
+    static let keyGeminiCustomPrompt = "gemini_subtitle_custom_prompt"
 
     static let subLangID = "id"
     static let subLangEN = "en"
     static let subLangOff = "off"
+    static let defaultGeminiModel = "gemini-3.1-flash-lite"
 
     /// Adult tags filtered when Safe Mode is on (same list as Android).
     static let adultTags: Set<String> = [
@@ -59,6 +73,8 @@ final class AppSettings: ObservableObject {
     ]
 
     private let defaults = UserDefaults.standard
+    private static let keychainService = "id.shisen.app"
+    private static let keychainAccount = "gemini-api-key"
 
     init() {
         safeMode = defaults.object(forKey: Self.keySafeMode) as? Bool ?? true
@@ -69,6 +85,71 @@ final class AppSettings: ObservableObject {
         subtitleFontSize = defaults.object(forKey: Self.keySubtitleFontSize) as? Double ?? 18.0
         subtitleOffsetMs = defaults.object(forKey: Self.keySubtitleOffset) as? Int64 ?? 0
         subtitleBackgroundEnabled = defaults.object(forKey: Self.keySubtitleBackground) as? Bool ?? true
+        geminiTranslationEnabled = defaults.object(forKey: Self.keyGeminiTranslationEnabled) as? Bool ?? false
+        geminiModel = defaults.string(forKey: Self.keyGeminiModel) ?? Self.defaultGeminiModel
+        geminiCustomPrompt = defaults.string(forKey: Self.keyGeminiCustomPrompt) ?? ""
+    }
+
+    static func geminiAPIKey() throws -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainError.operationFailed(status) }
+        guard let data = result as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            throw KeychainError.invalidData
+        }
+        return value
+    }
+
+    static func saveGeminiAPIKey(_ value: String) throws {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            try deleteGeminiAPIKey()
+            return
+        }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+        ]
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(trimmed.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var addQuery = query
+            for (key, value) in attributes { addQuery[key] = value }
+            let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+            guard addStatus == errSecSuccess else { throw KeychainError.operationFailed(addStatus) }
+        } else if status != errSecSuccess {
+            throw KeychainError.operationFailed(status)
+        }
+    }
+
+    static func deleteGeminiAPIKey() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: keychainAccount,
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainError.operationFailed(status)
+        }
+    }
+
+    static func hasGeminiAPIKey() throws -> Bool {
+        guard let key = try geminiAPIKey() else { return false }
+        return !key.isEmpty
     }
 
     // MARK: - Safe mode (mirrors AppSettings.isSafeQuery / isSafeAnime)
@@ -101,5 +182,19 @@ final class AppSettings: ObservableObject {
 
     func filterSafe(_ list: [Anime]) -> [Anime] {
         list.filter { Self.isSafeAnime($0, safeMode: safeMode) }
+    }
+
+    private enum KeychainError: LocalizedError {
+        case operationFailed(OSStatus)
+        case invalidData
+
+        var errorDescription: String? {
+            switch self {
+            case .operationFailed(let status):
+                return "Gagal mengakses Keychain (kode \(status))."
+            case .invalidData:
+                return "Data API key Gemini di Keychain tidak valid."
+            }
+        }
     }
 }
