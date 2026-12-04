@@ -110,7 +110,7 @@ final class SubtitleManager: ObservableObject {
         }
 
         let sourceTrack = SubtitleTrack.findFallbackSourceTrack(in: tracks)
-        let sourceCues = if let sourceTrack {
+        let sourceCues: [SubtitleCue] = if let sourceTrack {
             await loadCues(from: sourceTrack)
         } else {
             []
