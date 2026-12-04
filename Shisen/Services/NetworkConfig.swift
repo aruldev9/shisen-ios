@@ -29,6 +29,7 @@ enum NetworkConfig {
     static let aniTVAPIBase = "https://anitv.cfd/api"
     static let anilistGraphQL = "https://graphql.anilist.co"
     static let kitsuAPIBase = "https://kitsu.io/api/edge"
+    static let omdbAPIBase = "https://www.omdbapi.com/"
     static let aniSkipBase = "https://api.aniskip.com/v2/skip-times"
 
     static let megaplayBase = "https://megaplay.buzz"

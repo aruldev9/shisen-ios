@@ -17,6 +17,8 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @State private var geminiAPIKeyInput = ""
     @State private var hasGeminiAPIKey = false
+    @State private var omdbAPIKeyInput = ""
+    @State private var hasOMDbAPIKey = false
     @State private var showGeminiAlert = false
     @State private var geminiAlertMessage = ""
 
@@ -34,6 +36,7 @@ struct SettingsView: View {
                 subtitleSection
                 aiSubtitleSection
                 geminiAPIKeySection
+                omdbAPIKeySection
                 geminiModelSection
                 geminiPromptSection
                 playerSection
@@ -43,7 +46,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Pengaturan")
             .onAppear(perform: refreshGeminiKeyStatus)
-            .alert("AI Subtitle Gemini", isPresented: $showGeminiAlert) {
+            .alert("API Key", isPresented: $showGeminiAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(geminiAlertMessage)
@@ -176,6 +179,39 @@ struct SettingsView: View {
         }
     }
 
+    private var omdbAPIKeySection: some View {
+        Section("Rating IMDb per Episode (OMDb)") {
+            SecureField("API key OMDb", text: $omdbAPIKeyInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.password)
+
+            Button("Simpan API key OMDb") {
+                saveOMDbAPIKey()
+            }
+            .disabled(omdbAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+            if hasOMDbAPIKey {
+                Button("Hapus API key OMDb", role: .destructive) {
+                    deleteOMDbAPIKey()
+                }
+            }
+
+            Label(
+                hasOMDbAPIKey ? "API key tersimpan di Keychain perangkat" : "API key belum diatur",
+                systemImage: hasOMDbAPIKey ? "checkmark.circle.fill" : "key"
+            )
+            .font(.footnote)
+            .foregroundStyle(hasOMDbAPIKey ? .green : .secondary)
+
+            Link("Buat API key OMDb", destination: URL(string: "https://www.omdbapi.com/apikey.aspx")!)
+                .font(.footnote)
+            Text("Rating episode hanya ditampilkan jika tersedia dari OMDb dan cocok dengan seri serta nomor season/episode. Data OMDb berlisensi CC BY-NC 4.0; ikuti ketentuan penggunaannya.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var geminiModelSection: some View {
         Section("Model Gemini") {
             TextField("Nama model", text: $settings.geminiModel)
@@ -206,6 +242,7 @@ struct SettingsView: View {
     private func refreshGeminiKeyStatus() {
         do {
             hasGeminiAPIKey = try AppSettings.hasGeminiAPIKey()
+            hasOMDbAPIKey = try AppSettings.hasOMDbAPIKey()
         } catch {
             geminiAlertMessage = error.localizedDescription
             showGeminiAlert = true
@@ -231,6 +268,31 @@ struct SettingsView: View {
             hasGeminiAPIKey = false
             settings.geminiTranslationEnabled = false
             geminiAlertMessage = "API key Gemini sudah dihapus."
+            showGeminiAlert = true
+        } catch {
+            geminiAlertMessage = error.localizedDescription
+            showGeminiAlert = true
+        }
+    }
+
+    private func saveOMDbAPIKey() {
+        do {
+            try AppSettings.saveOMDbAPIKey(omdbAPIKeyInput)
+            omdbAPIKeyInput = ""
+            hasOMDbAPIKey = true
+            geminiAlertMessage = "API key OMDb tersimpan aman di Keychain perangkat."
+            showGeminiAlert = true
+        } catch {
+            geminiAlertMessage = error.localizedDescription
+            showGeminiAlert = true
+        }
+    }
+
+    private func deleteOMDbAPIKey() {
+        do {
+            try AppSettings.deleteOMDbAPIKey()
+            hasOMDbAPIKey = false
+            geminiAlertMessage = "API key OMDb sudah dihapus."
             showGeminiAlert = true
         } catch {
             geminiAlertMessage = error.localizedDescription

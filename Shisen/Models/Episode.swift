@@ -19,6 +19,7 @@ struct Episode: Identifiable, Codable, Hashable {
     var synopsis: String = ""
     var airDate: String = ""
     var seasonNumber: Int = 0
+    var imdbRating: Double?
     var isWatched: Bool = false
     var progressMs: Int64 = 0
     var durationMs: Int64 = 0

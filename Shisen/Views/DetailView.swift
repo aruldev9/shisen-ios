@@ -25,6 +25,10 @@ struct DetailView: View {
     @State private var isLoadingEpisodeMetadata = false
     @State private var episodeMetadataError: String?
     @State private var loadedEpisodeMetadataKey: String?
+    @State private var isLoadingEpisodeRatings = false
+    @State private var episodeRatingError: String?
+    @State private var loadedEpisodeRatingsKey: String?
+    @State private var hasOMDbAPIKey = false
     @State private var episodeError: String?
     @State private var selectedRange = 0
     @State private var seasons: [Anime] = []
@@ -112,7 +116,13 @@ struct DetailView: View {
         .task(id: displayedEpisodeMetadataKey) {
             await loadDisplayedEpisodeMetadata()
         }
-        .onAppear { isBookmarked = store.isBookmarked(slug: anime.slug) }
+        .task(id: displayedEpisodeRatingsKey) {
+            await loadDisplayedEpisodeRatings()
+        }
+        .onAppear {
+            isBookmarked = store.isBookmarked(slug: anime.slug)
+            refreshOMDbKeyStatus()
+        }
         .navigationDestination(item: $selectedRelation) { anime in
             DetailView(anime: anime)
         }
@@ -264,7 +274,7 @@ struct DetailView: View {
                 Text("Episode")
                     .font(.system(size: 17, weight: .bold))
                 Spacer()
-                if isLoadingEpisodes || isLoadingEpisodeMetadata
+                if isLoadingEpisodes || isLoadingEpisodeMetadata || isLoadingEpisodeRatings
                     || isTranslatingEpisodeTitles || isTranslatingEpisodeSynopses {
                     ProgressView()
                 }
@@ -278,6 +288,18 @@ struct DetailView: View {
             }
             if let episodeMetadataError {
                 Text(episodeMetadataError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
+            if let episodeRatingError {
+                Text(episodeRatingError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            } else if !hasOMDbAPIKey,
+                      displayedEpisodes.contains(where: { $0.seasonNumber > 0 }) {
+                Text("Tambahkan API key OMDb di Pengaturan untuk melihat rating IMDb per episode.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -402,6 +424,19 @@ struct DetailView: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    if let rating = episode.imdbRating {
+                        HStack(spacing: 4) {
+                            Text("IMDb")
+                                .font(.system(size: 10, weight: .heavy))
+                            Text(String(format: "%.1f", rating))
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.yellow, in: Capsule())
+                    }
+
                     if !synopsis.isEmpty {
                         Text(synopsis)
                             .font(.system(size: 12))
@@ -499,6 +534,15 @@ struct DetailView: View {
         return "\(anime.id):\(anime.idMal):\(first.number)-\(last.number)"
     }
 
+    private var displayedEpisodeRatingsKey: String {
+        guard let first = displayedEpisodes.first,
+              let last = displayedEpisodes.last,
+              first.seasonNumber > 0 else {
+            return ""
+        }
+        return "\(anime.id):\(first.seasonNumber):\(first.number)-\(last.number)"
+    }
+
     private func translateDisplayedEpisodeTitles() async {
         episodeTitleTranslationError = nil
         let targets = displayedEpisodes.filter {
@@ -593,6 +637,46 @@ struct DetailView: View {
             return
         } catch {
             episodeMetadataError = "Info episode tambahan tidak tersedia saat ini."
+        }
+    }
+
+    private func refreshOMDbKeyStatus() {
+        do {
+            hasOMDbAPIKey = try AppSettings.hasOMDbAPIKey()
+        } catch {
+            episodeRatingError = error.localizedDescription
+        }
+    }
+
+    private func loadDisplayedEpisodeRatings() async {
+        let key = displayedEpisodeRatingsKey
+        guard !key.isEmpty, key != loadedEpisodeRatingsKey,
+              let first = displayedEpisodes.first else { return }
+        isLoadingEpisodeRatings = true
+        episodeRatingError = nil
+        defer { isLoadingEpisodeRatings = false }
+
+        do {
+            guard let apiKey = try AppSettings.omdbAPIKey(), !apiKey.isEmpty else {
+                hasOMDbAPIKey = false
+                loadedEpisodeRatingsKey = key
+                return
+            }
+            hasOMDbAPIKey = true
+            let ratings = try await OMDbClient.episodeRatings(
+                anime: anime, season: first.seasonNumber, apiKey: apiKey)
+            try Task.checkCancellation()
+            episodes = episodes.map { episode in
+                guard episode.seasonNumber == first.seasonNumber else { return episode }
+                var updated = episode
+                updated.imdbRating = ratings[episode.number]
+                return updated
+            }
+            loadedEpisodeRatingsKey = key
+        } catch is CancellationError {
+            return
+        } catch {
+            episodeRatingError = error.localizedDescription
         }
     }
 

@@ -81,6 +81,7 @@ Cek status di aplikasi: **Pengaturan → Sumber Stream**.
 | Pencarian (AniList + HiAnime) | ✅ | |
 | Detail anime + relasi season/movie | ✅ | AniList |
 | Episode list + range tabs (>100 eps) | ✅ | HiAnime → AniChan → Otakudesu |
+| Rating IMDb per episode | ✅* | Opsional; API key OMDb milik pengguna disimpan di Keychain |
 | Player AVPlayer (HLS/MP4) | ✅ | |
 | Subtitle (ASS/SRT/VTT) + Smart Merge | ✅ | AnimeTosho + OpenSubtitles + Kitsunekko |
 | Terjemahan subtitle AI (Gemini) | ✅* | Opsional; pakai API key milik pengguna yang disimpan di Keychain |
@@ -119,6 +120,14 @@ Indonesia bawaan tidak tersedia. API key disimpan di Keychain perangkat; teks
 subtitle dikirim ke Google Gemini. Penggunaan API dapat dikenai kuota atau biaya
 sesuai akun Google.
 
+### Mengaktifkan rating IMDb per episode
+
+Di **Pengaturan → Rating IMDb per Episode (OMDb)**, masukkan API key dari
+`https://www.omdbapi.com/apikey.aspx`. Kunci disimpan di Keychain perangkat.
+Rating hanya muncul saat OMDb memiliki nilai episode dan seri/season/episode
+cocok; nilai yang tidak tersedia tidak diganti dengan rating seri. Data OMDb
+berlisensi CC BY-NC 4.0, jadi gunakan sesuai ketentuan lisensinya.
+
 ## Arsitektur
 
 ```
@@ -145,6 +154,7 @@ Shisen/
 │   ├── InternetArchiveClient.swift Fallback stream + subtitle
 │   ├── StreamResolver.swift   Urutan resolver + negative cache
 │   ├── AniSkipClient.swift    Intro/outro (OP/ED) timing
+│   ├── OMDbClient.swift       Rating IMDb per season/episode
 │   └── SubtitleService.swift  AnimeTosho, OpenSubtitles, Kitsunekko, GtxTranslator + Gemini
 ├── Subtitles/
 │   ├── SubtitleParser.swift   Parser ASS/SSA, WebVTT, SRT
@@ -152,7 +162,7 @@ Shisen/
 │   └── SubtitleManager.swift  Orchestrator + currentText(at:)
 ├── Store/
 │   ├── ShisenStore.swift      SwiftData: history, bookmark, progress, cache
-│   └── AppSettings.swift      Tema, subtitle, Gemini, safe mode, haptics
+│   └── AppSettings.swift      Tema, subtitle, API key Gemini/OMDb, safe mode, haptics
 ├── Themes/
 │   └── AppTheme.swift         5 tema + ThemeManager
 └── Views/

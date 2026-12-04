@@ -81,7 +81,8 @@ final class AppSettings: ObservableObject {
 
     private let defaults = UserDefaults.standard
     private static let keychainService = "id.shisen.app"
-    private static let keychainAccount = "gemini-api-key"
+    private static let geminiKeychainAccount = "gemini-api-key"
+    private static let omdbKeychainAccount = "omdb-api-key"
 
     init() {
         safeMode = defaults.object(forKey: Self.keySafeMode) as? Bool ?? true
@@ -102,10 +103,18 @@ final class AppSettings: ObservableObject {
     }
 
     static func geminiAPIKey() throws -> String? {
+        try apiKey(account: geminiKeychainAccount)
+    }
+
+    static func omdbAPIKey() throws -> String? {
+        try apiKey(account: omdbKeychainAccount)
+    }
+
+    private static func apiKey(account: String) throws -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -121,15 +130,23 @@ final class AppSettings: ObservableObject {
     }
 
     static func saveGeminiAPIKey(_ value: String) throws {
+        try saveAPIKey(value, account: geminiKeychainAccount)
+    }
+
+    static func saveOMDbAPIKey(_ value: String) throws {
+        try saveAPIKey(value, account: omdbKeychainAccount)
+    }
+
+    private static func saveAPIKey(_ value: String, account: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            try deleteGeminiAPIKey()
+            try deleteAPIKey(account: account)
             return
         }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
+            kSecAttrAccount as String: account,
         ]
         let attributes: [String: Any] = [
             kSecValueData as String: Data(trimmed.utf8),
@@ -147,10 +164,18 @@ final class AppSettings: ObservableObject {
     }
 
     static func deleteGeminiAPIKey() throws {
+        try deleteAPIKey(account: geminiKeychainAccount)
+    }
+
+    static func deleteOMDbAPIKey() throws {
+        try deleteAPIKey(account: omdbKeychainAccount)
+    }
+
+    private static func deleteAPIKey(account: String) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: keychainAccount,
+            kSecAttrAccount as String: account,
         ]
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
@@ -160,6 +185,11 @@ final class AppSettings: ObservableObject {
 
     static func hasGeminiAPIKey() throws -> Bool {
         guard let key = try geminiAPIKey() else { return false }
+        return !key.isEmpty
+    }
+
+    static func hasOMDbAPIKey() throws -> Bool {
+        guard let key = try omdbAPIKey() else { return false }
         return !key.isEmpty
     }
 
@@ -204,7 +234,7 @@ final class AppSettings: ObservableObject {
             case .operationFailed(let status):
                 return "Gagal mengakses Keychain (kode \(status))."
             case .invalidData:
-                return "Data API key Gemini di Keychain tidak valid."
+                return "Data API key di Keychain tidak valid."
             }
         }
     }
