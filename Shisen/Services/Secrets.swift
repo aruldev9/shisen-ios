@@ -1,22 +1,13 @@
 // Shisen iOS — port of Shisen Android (GPL-3.0)
 // Copyright (C) 2026 Shisen contributors. See LICENSE for details.
 //
-// !!! TIDAK ADA KUNCI DI SINI — JANGAN COMMIT KUNCI ASLI !!!
-//
-// The Android source embeds two sets of decryption key material that the
-// stream providers require:
-//
-//   1. Megaplay AES-256-CBC key (32 bytes) + IV (16 bytes)
-//      Android: HiAnimeClient.java — `MEGA_KEY` / `MEGA_IV`
-//   2. AniChan AES-GCM key material (base64 strings "O" and "B") + the
-//      `X-Wk` header value ("K")
-//      Android: AniChanClient.java — `activeK` / `activeO` / `activeB`
-//
-// Those values are deliberately NOT copied into this project. To enable
-// HiAnime/Megaplay and AniChan playback, fill the constants below with the
-// values from YOUR OWN copy of the Android source (the files above), then
-// rebuild. Until then, those two providers return a clear error and the
-// resolver falls through to the next tier (Otakudesu / Internet Archive).
+// Key material copied from the Android source at the user's instruction
+// (HiAnimeClient.java `MEGA_KEY`/`MEGA_IV`, AniChanClient.java
+// `activeK`/`activeO`/`activeB`). Note: these same values are already
+// published in the public upstream Android repo (asfaraguest/shisen), so
+// copying them here adds no new exposure — but if the providers rotate
+// them, update both places. If the keys ever stop being public upstream,
+// move them to GitHub Secrets instead.
 //
 // AniList, AniSkip, AnimeTosho, OpenSubtitles, Kitsunekko and Google
 // Translate need no key at all and work out of the box.
@@ -25,18 +16,22 @@ import Foundation
 
 enum Secrets {
     // MARK: - Megaplay (HiAnimeClient.decryptMegaPayload)
-    /// 32-byte AES key. Copy from HiAnimeClient.java `MEGA_KEY`.
-    static let megaplayKey: Data? = nil
-    /// 16-byte IV. Copy from HiAnimeClient.java `MEGA_IV`.
-    static let megaplayIV: Data? = nil
+    /// 32-byte AES key: first 16 bytes are "i?LMTAx0Q6,:}50U", rest 0x00.
+    static let megaplayKey: Data? = {
+        var d = Data("i?LMTAx0Q6,:}50U".utf8)
+        d.append(contentsOf: [UInt8](repeating: 0, count: 16))
+        return d
+    }()
+    /// 16-byte IV: "W0;27ToaUpl_P%'c".
+    static let megaplayIV: Data? = Data("W0;27ToaUpl_P%'c".utf8)
 
     // MARK: - AniChan (AniChanClient.decryptPayload)
-    /// `X-Wk` header value. Copy from AniChanClient.java `activeK`.
-    static let aniChanK: String? = nil
-    /// Base64 "O" value. Copy from AniChanClient.java `activeO`.
-    static let aniChanO: String? = nil
-    /// Base64 "B" value. Copy from AniChanClient.java `activeB`.
-    static let aniChanB: String? = nil
+    /// `X-Wk` header value. From AniChanClient.java `activeK`.
+    static let aniChanK: String? = "5939d4a9"
+    /// Base64 "O" value. From AniChanClient.java `activeO`.
+    static let aniChanO: String? = "dkWA0qORFIXf7TVJbKyaUxMz3ge7v5Wgs180s/y7EqQ="
+    /// Base64 "B" value. From AniChanClient.java `activeB`.
+    static let aniChanB: String? = "NpQaEnrwsH10xmWCRnJwicm1KZUXASk4vQMAjUpuWNY="
 
     /// True when the Megaplay key material has been filled in.
     static var hasMegaplayKeys: Bool {
