@@ -19,7 +19,7 @@ struct SettingsView: View {
     private static let androidSourceURL = URL(string: "https://github.com/")!
 
     private var keysConfigured: Bool {
-        Secrets.megaplayKey != nil && Secrets.anichanK != nil
+        Secrets.hasMegaplayKeys && Secrets.hasAniChanKeys
     }
 
     var body: some View {
