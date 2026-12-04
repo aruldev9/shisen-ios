@@ -238,8 +238,62 @@ enum AniListClient {
                            total: pageInfo?["total"] as? Int ?? items.count)
     }
 
+    /// Schedule for one weekday (0 = Monday … 6 = Sunday), in WIB.
+    /// Mirrors Android `getSchedule(targetDayOfWeek)` exactly: it queries
+    /// `airingSchedules(airingAt_greater: start, airingAt_lesser: end)` for
+    /// that day 00:00–23:59 WIB, up to 3 pages, deduped, sorted by air time.
+    /// The old iOS version fetched only the top 50 RELEASING titles by
+    /// popularity and grouped them by weekday — most days came back empty,
+    /// and the weekday mapping in ScheduleView was off by one day.
+    static func getScheduleForDay(_ dayIndex: Int) async throws -> [Anime] {
+        guard let wib = TimeZone(identifier: "Asia/Jakarta") else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = wib
+        let now = Date()
+        let startOfToday = calendar.startOfDay(for: now)
+        let currentWeekday = calendar.component(.weekday, from: now) // 1 = Sunday
+        // dayIndex 0 = Monday (weekday 2) … 6 = Sunday (weekday 1).
+        let targetWeekday = dayIndex == 6 ? 1 : dayIndex + 2
+        let diff = (targetWeekday - currentWeekday + 7) % 7
+        guard let startDate = calendar.date(byAdding: .day, value: diff, to: startOfToday) else {
+            return []
+        }
+        let startEpoch = Int(startDate.timeIntervalSince1970)
+        let endEpoch = startEpoch + 86400 - 1
+        let timeFormatter = DateFormatter()
+        timeFormatter.timeZone = wib
+        timeFormatter.dateFormat = "HH:mm 'WIB'"
+        var acc: [Anime] = []
+        var seen = Set<Int>()
+        for page in 1...3 {
+            let query = """
+                query { Page(page: \(page), perPage: 50) {
+                pageInfo { hasNextPage }
+                airingSchedules(airingAt_greater: \(startEpoch), airingAt_lesser: \(endEpoch)) {
+                episode airingAt media { \(mediaFields) } } } }
+                """
+            let dataObj = try await executeQuery(query)
+            guard let pageObj = dataObj["Page"] as? [String: Any],
+                  let schedules = pageObj["airingSchedules"] as? [[String: Any]] else { break }
+            for item in schedules {
+                guard let media = item["media"] as? [String: Any],
+                      var anime = parseMediaNode(media), !seen.contains(anime.id) else { continue }
+                seen.insert(anime.id)
+                anime.nextAiringEpisode = item["episode"] as? Int ?? anime.nextAiringEpisode
+                if let airingAt = item["airingAt"] as? Int, airingAt > 0 {
+                    anime.airingAt = airingAt
+                    anime.airingDay = timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(airingAt)))
+                }
+                acc.append(anime)
+            }
+            let hasNext = (pageObj["pageInfo"] as? [String: Any])?["hasNextPage"] as? Bool ?? false
+            if !hasNext { break }
+        }
+        return acc.sorted { $0.airingAt < $1.airingAt }
+    }
+
     /// Weekly schedule: airing anime grouped by weekday of `nextAiringEpisode.airingAt`.
-    /// Mirrors `getSchedule()` (Android fetches the airing list and groups by day).
+    /// Kept for compatibility; ScheduleView now uses `getScheduleForDay`.
     static func getSchedule() async throws -> [Int: [Anime]] {
         let result = try await getAiring(page: 1, perPage: 50)
         var grouped: [Int: [Anime]] = [:]
@@ -352,7 +406,7 @@ enum AniListClient {
         a.episodesCount = m["episodes"] as? Int ?? 0
         a.season = m["season"] as? String ?? ""
         a.year = m["seasonYear"] as? Int ?? 0
-        a.synopsis = (m["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        a.synopsis = HTMLHelper.cleanSynopsis(m["description"] as? String ?? "")
         a.genres = m["genres"] as? [String] ?? []
         if let studios = m["studios"] as? [String: Any],
            let nodes = studios["nodes"] as? [[String: Any]],

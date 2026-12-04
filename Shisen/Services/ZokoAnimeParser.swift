@@ -10,6 +10,8 @@ import Foundation
 enum ZokoAnimeParser {
     static let defaultReferer = "https://zokoanime.video/"
     static let defaultOrigin = "https://zokoanime.video"
+    /// XOR key for the `window.__P` blob (ZokoAnimeParser.java: XOR_KEY).
+    static let xorKey = Array("otaku-embed-v1".utf8)
 
     enum ZokoError: LocalizedError {
         case noConfig
@@ -20,6 +22,22 @@ enum ZokoAnimeParser {
             case .noMasterURL: return "Valid m3u8 stream URL not found in ZokoAnime config"
             }
         }
+    }
+
+    /// Deobfuscate the `window.__P` base64 blob: base64-decode, then byte-wise
+    /// XOR with "otaku-embed-v1". The iOS port previously treated the blob as
+    /// plain base64 JSON, which always failed (the decoded bytes are gibberish
+    /// without the XOR step) — so the whole Zoko tier never produced a stream.
+    static func deobfuscate(_ b64: String) -> String? {
+        var normalized = b64.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while normalized.count % 4 != 0 { normalized += "=" }
+        guard let raw = Data(base64Encoded: normalized) else {
+            return nil
+        }
+        var bytes = [UInt8](raw)
+        for i in bytes.indices { bytes[i] ^= xorKey[i % xorKey.count] }
+        return String(bytes: bytes, encoding: .utf8)
     }
 
     struct AudioTrack {
@@ -35,9 +53,14 @@ enum ZokoAnimeParser {
     }
 
     static func parseEmbed(_ pageHTML: String, embedURL: String) throws -> StreamSource {
+        // 1. 404 page detection (mirrors the Java parser).
+        if pageHTML.contains("<title>Player</title>") && pageHTML.contains("Not ")
+            && pageHTML.contains("found.") {
+            throw ZokoError.noConfig
+        }
         guard let b64 = HTMLHelper.firstMatch(
             pattern: "window\\.__P\\s*=\\s*[\"']([^\"']+)[\"']", in: pageHTML),
-              let jsonStr = HTMLHelper.base64DecodedString(b64),
+              let jsonStr = deobfuscate(b64),
               let data = jsonStr.data(using: .utf8),
               let cfg = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw ZokoError.noConfig
@@ -46,9 +69,11 @@ enum ZokoAnimeParser {
     }
 
     static func parseConfig(_ cfg: [String: Any], embedURL: String) throws -> StreamSource {
-        var masterURL = ""
-        if let sources = cfg["sources"] as? [[String: Any]], let first = sources.first {
-            masterURL = first["file"] as? String ?? ""
+        // The config uses "src", not "file" (Java: cfg.optString("src")).
+        var masterURL = cfg["src"] as? String ?? ""
+        if masterURL.isEmpty,
+           let sources = cfg["sources"] as? [[String: Any]], let first = sources.first {
+            masterURL = first["src"] as? String ?? first["file"] as? String ?? ""
         }
         if masterURL.isEmpty { masterURL = cfg["file"] as? String ?? "" }
         guard !masterURL.isEmpty, masterURL.contains(".m3u8") else { throw ZokoError.noMasterURL }
@@ -57,10 +82,17 @@ enum ZokoAnimeParser {
                 masterURL = "\(base.scheme ?? "https")://\(host)" + masterURL
             }
         }
+        // Referer/Origin follow the embed host (Java parser), not a fixed host.
+        var referer = defaultReferer
+        var origin = defaultOrigin
+        if let base = URL(string: embedURL), let host = base.host {
+            origin = "\(base.scheme ?? "https")://\(host)"
+            referer = origin + "/"
+        }
         var source = StreamSource(url: masterURL, quality: "HD", server: "ZokoAnime", isHls: true)
         source.provider = "ZokoAnime"
-        source.headers["Referer"] = defaultReferer
-        source.headers["Origin"] = defaultOrigin
+        source.headers["Referer"] = referer
+        source.headers["Origin"] = origin
         if let subs = cfg["subtitles"] as? [[String: Any]] {
             for sub in subs {
                 let url = sub["src"] as? String ?? sub["file"] as? String ?? ""
@@ -69,9 +101,28 @@ enum ZokoAnimeParser {
                 let lang = SubtitleTrack.inferLanguage(label: label, rawLang: sub["lang"] as? String ?? "")
                 source.subtitles.append(SubtitleTrack(url: url, language: lang, label: label,
                                                       isDefault: sub["default"] as? Bool ?? false,
-                                                      referer: defaultReferer))
+                                                      referer: referer))
             }
         }
+        // Intro / outro from cfg["skip"] (Java parser).
+        var skips = SkipResult()
+        if let skip = cfg["skip"] as? [String: Any] {
+            if let intro = skip["intro"] as? [String: Any] {
+                let start = intro["start"] as? Double ?? 0
+                let end = intro["end"] as? Double ?? 0
+                if end > start && (end - start) >= 5.0 {
+                    skips.intro = SkipInterval(start: start, end: end, type: "op")
+                }
+            }
+            if let outro = skip["outro"] as? [String: Any] {
+                let start = outro["start"] as? Double ?? 0
+                let end = outro["end"] as? Double ?? 0
+                if end > start && (end - start) >= 5.0 {
+                    skips.outro = SkipInterval(start: start, end: end, type: "ed")
+                }
+            }
+        }
+        if skips.intro != nil || skips.outro != nil { source.skipTimes = skips }
         return source
     }
 

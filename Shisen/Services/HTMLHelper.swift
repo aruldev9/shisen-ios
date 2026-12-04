@@ -58,6 +58,28 @@ enum HTMLHelper {
         return decodeEntities(text).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Clean an AniList synopsis for display. AniList returns `description`
+    /// with literal `<br>` / `<br/>` / `</p>` tags even when the GraphQL query
+    /// asks for `description(asHtml: false)` — Android strips them at display
+    /// time with `Html.fromHtml(...)` (DetailActivity.java:624) and this port
+    /// forgot that step, so the tags showed literally on screen. Convert
+    /// breaks to real newlines first, then strip the remaining tags.
+    static func cleanSynopsis(_ html: String) -> String {
+        var text = html
+        // <br>, <br/>, </p> and <p> become paragraph breaks.
+        text = text.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\n\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)</p>", with: "\n\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)<p[^>]*>", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        text = decodeEntities(text)
+        // Collapse 3+ newlines and repeated spaces, trim each line.
+        text = text.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+        let lines = text.components(separatedBy: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func decodeEntities(_ text: String) -> String {
         var out = text
         let entities = [
