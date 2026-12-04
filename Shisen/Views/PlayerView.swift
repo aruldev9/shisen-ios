@@ -526,27 +526,6 @@ final class PlayerViewModel: ObservableObject {
     }
 }
 
-// MARK: - Native iOS player
-
-struct NativePlayerControllerView: UIViewControllerRepresentable {
-    let player: AVPlayer
-
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        controller.player = player
-        controller.showsPlaybackControls = true
-        controller.allowsPictureInPicturePlayback = true
-        controller.videoGravity = .resizeAspect
-        return controller
-    }
-
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        if controller.player !== player {
-            controller.player = player
-        }
-    }
-}
-
 // MARK: - View
 
 struct PlayerView: View {
@@ -572,8 +551,10 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            NativePlayerControllerView(player: viewModel.player)
-            .ignoresSafeArea()
+            VideoPlayer(player: viewModel.player)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
+                .ignoresSafeArea()
 
             if viewModel.isLoading || viewModel.isPreparingPlayback {
                 VStack(spacing: 12) {
