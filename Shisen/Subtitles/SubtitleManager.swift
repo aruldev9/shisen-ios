@@ -25,6 +25,7 @@ final class SubtitleManager: ObservableObject {
     /// User subtitle timing offset in milliseconds.
     var offsetMs: Int64 = 0
 
+    private let settings = AppSettings.shared
     private var loadId = 0
 
     func setEnabled(_ enabled: Bool) { isEnabled = enabled }
