@@ -33,6 +33,7 @@ enum CryptoHelper {
         guard key.count == 32, iv.count == 16 else { throw CryptoError.invalidKeyMaterial }
         var out = Data(count: ciphertext.count + kCCBlockSizeAES128)
         var outLength = 0
+        let outCapacity = out.count
         let status = out.withUnsafeMutableBytes { outPtr in
             ciphertext.withUnsafeBytes { dataPtr in
                 key.withUnsafeBytes { keyPtr in
@@ -43,7 +44,7 @@ enum CryptoHelper {
                                 keyPtr.baseAddress, key.count,
                                 ivPtr.baseAddress,
                                 dataPtr.baseAddress, ciphertext.count,
-                                outPtr.baseAddress, out.count,
+                                outPtr.baseAddress, outCapacity,
                                 &outLength)
                     }
                 }
