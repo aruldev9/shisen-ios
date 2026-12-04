@@ -161,6 +161,7 @@ final class PlayerViewModel: ObservableObject {
     @Published var isPlaying = false
     @Published var currentTime: Double = 0
     @Published var duration: Double = 0
+    @Published var videoSize: CGSize = .zero
     @Published var subtitleText = ""
     @Published var subtitleTranslationError: String?
     @Published var showSkipIntro = false
@@ -177,6 +178,7 @@ final class PlayerViewModel: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var hlsLoader: HLSResourceLoaderDelegate?
     private var itemStatusObservation: NSKeyValueObservation?
+    private var itemSizeObservation: NSKeyValueObservation?
     private var playbackStatusObservation: NSKeyValueObservation?
     private var lastSaveTime: Double = 0
     private var autoSkippedInterval: String?
@@ -245,6 +247,7 @@ final class PlayerViewModel: ObservableObject {
         subtitleManager.clearCues()
         subtitleTranslationError = nil
         subtitleText = ""
+        videoSize = .zero
         aniSkipFetched = false
         do {
             // Batas 30 detik untuk mencari stream: tanpa ini, bila semua
@@ -330,6 +333,13 @@ final class PlayerViewModel: ObservableObject {
                 }
             }
             player.replaceCurrentItem(with: item)
+            itemSizeObservation = item.observe(\.presentationSize, options: [.initial, .new]) {
+                [weak self] item, _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.player.currentItem === item else { return }
+                        self.videoSize = item.presentationSize
+                    }
+                }
             player.rate = Float(playbackSpeed)
             // Retry sources that never become ready or start playback.
             Task {
@@ -526,6 +536,29 @@ final class PlayerViewModel: ObservableObject {
     }
 }
 
+// MARK: - Native iOS player
+
+struct NativePlayerControllerView: UIViewControllerRepresentable {
+    let player: AVPlayer
+    let aspectFill: Bool
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.videoGravity = aspectFill ? .resizeAspectFill : .resizeAspect
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player {
+            controller.player = player
+        }
+        controller.videoGravity = aspectFill ? .resizeAspectFill : .resizeAspect
+    }
+}
+
 // MARK: - View
 
 struct PlayerView: View {
@@ -537,6 +570,7 @@ struct PlayerView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel: PlayerViewModel
+    @AppStorage("player_video_aspect_fill") private var aspectFill = false
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -549,28 +583,29 @@ struct PlayerView: View {
     private let speeds: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VideoPlayer(player: viewModel.player)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
-                .ignoresSafeArea()
+        GeometryReader { geometry in
+            let stageSize = videoStageSize(in: geometry.size)
+            let stageOrigin = CGPoint(x: (geometry.size.width - stageSize.width) / 2,
+                                      y: (geometry.size.height - stageSize.height) / 2)
 
-            if viewModel.isLoading || viewModel.isPreparingPlayback {
-                VStack(spacing: 12) {
-                    ProgressView().tint(.white).scaleEffect(1.4)
-                    Text(viewModel.currentServerName.isEmpty
-                         ? "Mencari stream Episode \(viewModel.currentEpisode.number)…"
-                         : "Memuat dari \(viewModel.currentServerName)…")
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.8))
+            ZStack {
+                Color.black.ignoresSafeArea()
+                NativePlayerControllerView(player: viewModel.player, aspectFill: aspectFill)
+                    .frame(width: stageSize.width, height: stageSize.height)
+
+                if viewModel.isLoading || viewModel.isPreparingPlayback {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(.white).scaleEffect(1.4)
+                        Text(viewModel.currentServerName.isEmpty
+                             ? "Mencari stream Episode \(viewModel.currentEpisode.number)…"
+                             : "Memuat dari \(viewModel.currentServerName)…")
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
-            }
 
-            if !viewModel.subtitleText.isEmpty {
-                VStack {
-                    Spacer()
+                if !viewModel.subtitleText.isEmpty {
                     Text(viewModel.subtitleText)
                         .font(.system(size: CGFloat(settings.subtitleFontSize), weight: .semibold))
                         .multilineTextAlignment(.center)
@@ -579,75 +614,71 @@ struct PlayerView: View {
                         .padding(.vertical, 4)
                         .background(settings.subtitleBackgroundEnabled ? .black.opacity(0.65) : .clear)
                         .cornerRadius(6)
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 92)
+                        .frame(maxWidth: max(0, stageSize.width - 32))
+                        .position(x: stageOrigin.x + stageSize.width / 2,
+                                  y: stageOrigin.y + stageSize.height * 0.78)
+                        .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
-            }
 
-            if let message = viewModel.subtitleTranslationError {
-                VStack {
-                    Text(message)
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white)
-                        .padding(10)
-                        .background(.black.opacity(0.75))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 56)
-                .allowsHitTesting(false)
-            }
-
-            if viewModel.showSkipIntro || viewModel.showSkipOutro {
-                VStack {
-                    Spacer()
-                    HStack {
+                if let message = viewModel.subtitleTranslationError {
+                    VStack {
+                        Text(message)
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.white)
+                            .padding(10)
+                            .background(.black.opacity(0.75))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         Spacer()
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 56)
+                    .allowsHitTesting(false)
+                }
+
+                if viewModel.showSkipIntro || viewModel.showSkipOutro {
+                    Group {
                         if viewModel.showSkipIntro {
                             Button("Lewati OP") { viewModel.skipIntro() }
-                                .buttonStyle(.borderedProminent)
-                                .tint(themeManager.current.accent)
-                        } else if viewModel.showSkipOutro {
+                        } else {
                             Button("Lewati ED") { viewModel.skipOutro() }
-                                .buttonStyle(.borderedProminent)
-                                .tint(themeManager.current.accent)
                         }
                     }
-                    .padding(.trailing, 20)
-                    .padding(.bottom, 112)
-                }
-            }
-
-            VStack {
-                topBar
-                Spacer()
-            }
-
-            if let errorMessage = viewModel.errorMessage {
-                VStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.largeTitle)
-                        .foregroundStyle(.orange)
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white)
-                    Button("Coba Lagi") {
-                        Task { await viewModel.loadCurrentEpisode() }
-                    }
                     .buttonStyle(.borderedProminent)
-                    Button("Tutup") { dismiss() }
-                        .foregroundStyle(.white)
+                    .tint(themeManager.current.accent)
+                    .position(x: stageOrigin.x + stageSize.width - 76,
+                              y: stageOrigin.y + stageSize.height * 0.66)
                 }
-                .padding(24)
-                .background(.black.opacity(0.8))
-                .cornerRadius(16)
-                .padding(.horizontal, 32)
+
+                VStack {
+                    topBar
+                    Spacer()
+                }
+
+                if let errorMessage = viewModel.errorMessage {
+                    VStack(spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.largeTitle)
+                            .foregroundStyle(.orange)
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.white)
+                        Button("Coba Lagi") {
+                            Task { await viewModel.loadCurrentEpisode() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("Tutup") { dismiss() }
+                            .foregroundStyle(.white)
+                    }
+                    .padding(24)
+                    .background(.black.opacity(0.8))
+                    .cornerRadius(16)
+                    .padding(.horizontal, 32)
+                }
             }
         }
+        .background(.black)
         .alert("Lanjutkan menonton?", isPresented: $viewModel.showResumePrompt) {
             Button("Lanjutkan dari \(formatTime(Double(viewModel.resumePositionMs) / 1000))") {
                 viewModel.resumeFromSavedPosition()
@@ -697,6 +728,20 @@ struct PlayerView: View {
                         Button("\(speed, specifier: "%.2g")×") { viewModel.setSpeed(speed) }
                     }
                 }
+                Section("Ukuran video") {
+                    Button {
+                        aspectFill = false
+                    } label: {
+                        Label("Fit — seluruh gambar",
+                              systemImage: aspectFill ? "rectangle" : "checkmark")
+                    }
+                    Button {
+                        aspectFill = true
+                    } label: {
+                        Label("Isi layar — potong sisi",
+                              systemImage: aspectFill ? "checkmark" : "rectangle")
+                    }
+                }
                 Section("Episode") {
                     Button("Episode sebelumnya") { viewModel.playPreviousEpisode() }
                         .disabled(!viewModel.hasPreviousEpisode)
@@ -712,6 +757,20 @@ struct PlayerView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .background(.black.opacity(0.35))
+    }
+
+    private func videoStageSize(in container: CGSize) -> CGSize {
+        guard container.width > 0, container.height > 0 else { return container }
+        guard !aspectFill else { return container }
+
+        let size = viewModel.videoSize
+        let ratio = size.width > 0 && size.height > 0
+            ? size.width / size.height
+            : 16.0 / 9.0
+        if container.width / container.height > ratio {
+            return CGSize(width: container.height * ratio, height: container.height)
+        }
+        return CGSize(width: container.width, height: container.width / ratio)
     }
 
     private func formatTime(_ seconds: Double) -> String {
