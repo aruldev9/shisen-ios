@@ -1,0 +1,44 @@
+# Build .ipa Shisen iOS (unsigned) di GitHub Actions — tanpa Xcode di Mac.
+# Hasil: Shisen-unsigned.ipa (artifact). Pasang ke iPhone lewat Sideloadly
+# (Sideloadly menandatangani ulang dengan Apple ID gratis, sertifikat 7 hari).
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project Shisen.xcodeproj \
+            -target Shisen \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r "build/Build/Products/Release-iphoneos/Shisen.app" Payload/
+          zip -r Shisen-unsigned.ipa Payload
+          ls -lh Shisen-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shisen-unsigned-ipa
+          path: Shisen-unsigned.ipa
+          if-no-files-found: error
