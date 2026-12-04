@@ -610,6 +610,14 @@ private enum VideoScalingMode: String, CaseIterable {
         }
     }
 
+    var shortTitle: String {
+        switch self {
+        case .fit: "Fit"
+        case .fill: "Fill"
+        case .stretch: "Stretch"
+        }
+    }
+
     var videoGravity: AVLayerVideoGravity {
         switch self {
         case .fit: .resizeAspect
@@ -655,6 +663,7 @@ struct PlayerView: View {
     @AppStorage("player_video_scaling_mode") private var videoScalingModeRaw = VideoScalingMode.fit.rawValue
     @AppStorage("player_video_scaling_mode_migrated") private var didMigrateVideoScalingMode = false
     @State private var controlsVisible = true
+    @State private var isVideoLocked = false
     @State private var isScrubbing = false
     @State private var scrubberValue = 0.0
     @State private var hideControlsTask: Task<Void, Never>?
@@ -684,7 +693,9 @@ struct PlayerView: View {
                     .frame(width: stageSize.width, height: stageSize.height)
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture(perform: toggleControls)
+                    .onTapGesture {
+                        if !isVideoLocked { toggleControls() }
+                    }
 
                 if viewModel.isLoading || viewModel.isPreparingPlayback {
                     VStack(spacing: 12) {
@@ -698,10 +709,26 @@ struct PlayerView: View {
                     .allowsHitTesting(false)
                 }
 
-                if controlsVisible {
+                if controlsVisible && !isVideoLocked {
                     controlsOverlay
                         .frame(width: stageSize.width, height: stageSize.height)
                         .transition(.opacity)
+                }
+
+                if isVideoLocked {
+                    Button(action: unlockVideoControls) {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(.black.opacity(0.65), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Buka kunci kontrol video")
+                    .position(x: stageOrigin.x + 38,
+                              y: stageOrigin.y + stageSize.height / 2)
+                    .transition(.opacity)
                 }
 
                 if !viewModel.subtitleText.isEmpty {
@@ -747,8 +774,8 @@ struct PlayerView: View {
                     .tint(themeManager.current.accent)
                     .position(x: stageOrigin.x + stageSize.width - 76,
                               y: stageOrigin.y + stageSize.height * 0.56)
-                    .opacity(controlsVisible ? 1 : 0)
-                    .allowsHitTesting(controlsVisible)
+                    .opacity(controlsVisible && !isVideoLocked ? 1 : 0)
+                    .allowsHitTesting(controlsVisible && !isVideoLocked)
                 }
 
                 if let errorMessage = viewModel.errorMessage {
@@ -836,21 +863,26 @@ struct PlayerView: View {
         HStack(spacing: 44) {
             Button { viewModel.seekBy(-10) } label: {
                 Image(systemName: "gobackward.10")
-                    .font(.system(size: 30, weight: .regular))
+                    .font(.system(size: 23, weight: .medium))
+                    .frame(width: 54, height: 54)
+                    .background(.black.opacity(0.35), in: Circle())
             }
             .accessibilityLabel("Mundur 10 detik")
 
             Button { viewModel.togglePlayPause() } label: {
                 Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 30, weight: .semibold))
-                    .frame(width: 68, height: 68)
-                    .background(.white.opacity(0.18), in: Circle())
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 64, height: 64)
+                    .background(.white.opacity(0.2), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.28), lineWidth: 1))
             }
             .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
 
             Button { viewModel.seekBy(10) } label: {
                 Image(systemName: "goforward.10")
-                    .font(.system(size: 30, weight: .regular))
+                    .font(.system(size: 23, weight: .medium))
+                    .frame(width: 54, height: 54)
+                    .background(.black.opacity(0.35), in: Circle())
             }
             .accessibilityLabel("Maju 10 detik")
         }
@@ -883,18 +915,23 @@ struct PlayerView: View {
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
         .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.black.opacity(0.32), in: Capsule())
     }
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 12) {
             Button { closePlayer() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
-                    .padding(10)
-                    .background(.black.opacity(0.5))
-                    .clipShape(Circle())
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.52), in: Circle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Tutup player")
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(anime.displayTitle)
                     .font(.system(size: 14, weight: .semibold))
@@ -905,7 +942,42 @@ struct PlayerView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.8))
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(action: lockVideoControls) {
+                Image(systemName: "lock.open.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.52), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Kunci kontrol video")
+
+            Menu {
+                Section("Ukuran video") {
+                    ForEach(VideoScalingMode.allCases, id: \.self) { mode in
+                        Button {
+                            videoScalingModeRaw = mode.rawValue
+                        } label: {
+                            Label(mode.title,
+                                  systemImage: videoScalingMode == mode ? "checkmark" : "circle")
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "aspectratio")
+                    Text(videoScalingMode.shortTitle)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .background(.black.opacity(0.52), in: Capsule())
+            }
+            .accessibilityLabel("Ukuran video: \(videoScalingMode.shortTitle)")
+
             Menu {
                 Section("Server") {
                     Button("HiAnime") { viewModel.switchServer(.hianime) }
@@ -933,16 +1005,6 @@ struct PlayerView: View {
                         }
                     }
                 }
-                Section("Ukuran video") {
-                    ForEach(VideoScalingMode.allCases, id: \.self) { mode in
-                        Button {
-                            videoScalingModeRaw = mode.rawValue
-                        } label: {
-                            Label(mode.title,
-                                  systemImage: videoScalingMode == mode ? "checkmark" : "circle")
-                        }
-                    }
-                }
                 Section("Episode") {
                     Button("Episode sebelumnya") { viewModel.playPreviousEpisode() }
                         .disabled(!viewModel.hasPreviousEpisode)
@@ -951,13 +1013,15 @@ struct PlayerView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle.fill")
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.52), in: Circle())
             }
+            .accessibilityLabel("Pengaturan player")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .padding(.top, 8)
-        .background(.black.opacity(0.35))
     }
 
     private func videoStageSize(in container: CGSize) -> CGSize {
@@ -987,7 +1051,21 @@ struct PlayerView: View {
         dismiss()
     }
 
+    private func lockVideoControls() {
+        hideControlsTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isVideoLocked = true
+            controlsVisible = false
+        }
+    }
+
+    private func unlockVideoControls() {
+        isVideoLocked = false
+        revealControlsAndScheduleHide()
+    }
+
     private func toggleControls() {
+        guard !isVideoLocked else { return }
         if controlsVisible {
             hideControlsTask?.cancel()
             withAnimation(.easeInOut(duration: 0.2)) {
