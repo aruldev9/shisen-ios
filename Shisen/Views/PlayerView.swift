@@ -166,36 +166,29 @@ final class PlayerViewModel: ObservableObject {
     @Published var showSkipOutro = false
     @Published var isLoading = false
     @Published var isPreparingPlayback = false
-    @Published var hasDisplayedVideoFrame = false
     @Published var errorMessage: String?
-    @Published var showControls = true
     @Published var playbackSpeed: Double = 1.0
     @Published var showResumePrompt = false
     @Published var resumePositionMs: Int64 = 0
     @Published var currentServerName = ""
-    @Published var pipAvailable = false
 
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
-    private var pipController: AVPictureInPictureController?
     private var hlsLoader: HLSResourceLoaderDelegate?
     private var itemStatusObservation: NSKeyValueObservation?
-    private var layerReadyObservation: NSKeyValueObservation?
+    private var playbackStatusObservation: NSKeyValueObservation?
     private var lastSaveTime: Double = 0
     private var autoSkippedInterval: String?
     private var aniSkipFetched = false
-    private var hideControlsTask: Task<Void, Never>?
     private var currentSource: StreamSource?
     // Server yang sudah dicoba & gagal memutar di episode ini — dipakai
     // untuk pindah server otomatis saat item AVPlayer gagal (mis. CDN
     // diblokir di jaringan user), bukan diam di layar hitam.
     private var failedServers: Set<StreamResolver.PreferredServer> = []
     private var currentPreferredServer: StreamResolver.PreferredServer = .hianime
-    // true = putar URL https langsung dengan AVPlayer native (header
-    // via AVURLAssetHTTPHeaderFieldsKey), tanpa resource-loader custom.
-    // Dipakai sebagai percobaan terakhir bila jalur loader gagal di
-    // semua server — membedakan masalah loader vs masalah stream/CDN.
-    private var useNativePlayback = false
+    // Prefer native AVPlayer HLS; use the custom loader only when a server
+    // rejects AVPlayer's native request headers.
+    private var useHLSResourceLoader = false
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -213,6 +206,12 @@ final class PlayerViewModel: ObservableObject {
             queue: .main) { [weak self] time in
                 Task { @MainActor in self?.tick(time: time) }
             }
+        playbackStatusObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) {
+            [weak self] player, _ in
+            Task { @MainActor [weak self] in
+                self?.isPlaying = player.timeControlStatus == .playing
+            }
+        }
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.playNextEpisode() }
@@ -222,7 +221,6 @@ final class PlayerViewModel: ObservableObject {
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        hideControlsTask?.cancel()
     }
 
     var currentEpisode: Episode { episodes[currentIndex] }
@@ -239,12 +237,9 @@ final class PlayerViewModel: ObservableObject {
         if !isAutoRetry {
             failedServers = []
             currentPreferredServer = preferredServer
-            useNativePlayback = false
+            useHLSResourceLoader = false
         }
         isPreparingPlayback = true
-        hasDisplayedVideoFrame = false
-        hideControlsTask?.cancel()
-        showControls = true
         saveProgress()
         subtitleManager.clearCues()
         subtitleText = ""
@@ -300,8 +295,9 @@ final class PlayerViewModel: ObservableObject {
                 headers["Origin"] = referer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             }
             let item: AVPlayerItem
-            if useNativePlayback || !source.isHls {
-                // Progressive sources should stay on AVPlayer's native URL path.
+            if !source.isHls || !useHLSResourceLoader {
+                // Use AVPlayer's native HLS path first; progressive media is
+                // always native. The custom loader is a server compatibility fallback.
                 let nativeAsset = AVURLAsset(url: streamURL,
                                              options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
                 item = AVPlayerItem(asset: nativeAsset)
@@ -323,18 +319,22 @@ final class PlayerViewModel: ObservableObject {
             // left the player stuck on the spinner forever.
             itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 Task { @MainActor in
-                    guard let self, self.player.currentItem === item,
-                          item.status == .failed else { return }
-                    await self.handlePlaybackFailure(source: source, error: item.error)
+                    guard let self, self.player.currentItem === item else { return }
+                    if item.status == .readyToPlay {
+                        self.isPreparingPlayback = false
+                    } else if item.status == .failed {
+                        await self.handlePlaybackFailure(source: source, error: item.error)
+                    }
                 }
             }
             player.replaceCurrentItem(with: item)
             player.rate = Float(playbackSpeed)
-            // A ready AVPlayerItem can still produce no video frame. Keep the
-            // controls visible and retry instead of leaving a black player.
+            // Retry sources that never become ready or start playback.
             Task {
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
-                guard player.currentItem === item, !hasDisplayedVideoFrame,
+                guard player.currentItem === item,
+                      item.status != .failed,
+                      item.status == .unknown || player.currentTime().seconds < 0.5,
                       errorMessage == nil else { return }
                 await handlePlaybackFailure(source: source, error: nil)
             }
@@ -354,7 +354,6 @@ final class PlayerViewModel: ObservableObject {
                 await subtitleManager.loadFromTracks(source.subtitles, title: anime.displayTitle,
                                                      episode: currentEpisode.number)
             }
-            scheduleHideControls()
         } catch {
             isPreparingPlayback = false
             isPlaying = false
@@ -362,24 +361,22 @@ final class PlayerViewModel: ObservableObject {
         }
     }
 
-    /// Dipanggil saat item gagal atau tidak menghasilkan frame video:
-    /// coba server berikutnya yang belum dicoba, lalu coba pemutar native
-    /// sebagai percobaan terakhir, baru tampilkan pesan error bila semua
-    /// jalur sudah dicoba. Player tidak pernah diam di layar hitam.
+    /// Retry HLS with the compatibility loader, then try another server.
     private func handlePlaybackFailure(source: StreamSource, error: Error?) async {
         isPlaying = false
+        if source.isHls && !useHLSResourceLoader {
+            useHLSResourceLoader = true
+            errorMessage = "Mencoba koneksi stream alternatif…"
+            await loadCurrentEpisode(preferredServer: currentPreferredServer, isAutoRetry: true)
+            return
+        }
         failedServers.insert(currentPreferredServer)
         let order: [StreamResolver.PreferredServer] = [.hianime, .hianimesSe, .anichan, .otakudesu]
         if let next = order.first(where: { !failedServers.contains($0) }) {
             errorMessage = "Server \(source.server) gagal, pindah ke server lain…"
+            useHLSResourceLoader = false
             currentPreferredServer = next
             await loadCurrentEpisode(preferredServer: next, isAutoRetry: true)
-        } else if !useNativePlayback {
-            useNativePlayback = true
-            failedServers = []
-            currentPreferredServer = .hianime
-            errorMessage = "Mencoba pemutar native…"
-            await loadCurrentEpisode(preferredServer: .hianime, isAutoRetry: true)
         } else {
             isPreparingPlayback = false
             player.pause()
@@ -407,7 +404,6 @@ final class PlayerViewModel: ObservableObject {
     func togglePlayPause() {
         if isPlaying { player.pause(); isPlaying = false } else { player.play(); isPlaying = true }
         saveProgress()
-        scheduleHideControls()
     }
 
     func seek(to seconds: Double) {
@@ -417,7 +413,6 @@ final class PlayerViewModel: ObservableObject {
 
     func seekBy(_ delta: Double) {
         seek(to: currentTime + delta)
-        scheduleHideControls()
     }
 
     func setSpeed(_ speed: Double) {
@@ -455,32 +450,6 @@ final class PlayerViewModel: ObservableObject {
         Task { await loadCurrentEpisode(preferredServer: server) }
     }
 
-    // MARK: - Picture in Picture
-
-    func setupPiP(layer: AVPlayerLayer) {
-        layerReadyObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.hasDisplayedVideoFrame = layer.isReadyForDisplay
-                guard layer.isReadyForDisplay else { return }
-                self.isPreparingPlayback = false
-                self.errorMessage = nil
-                self.scheduleHideControls()
-            }
-        }
-        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
-        pipController = AVPictureInPictureController(playerLayer: layer)
-        pipAvailable = pipController != nil
-    }
-
-    func togglePiP() {
-        if pipController?.isPictureInPictureActive == true {
-            pipController?.stopPictureInPicture()
-        } else {
-            pipController?.startPictureInPicture()
-        }
-    }
-
     // MARK: - Progress / watched
 
     func saveProgress() {
@@ -500,37 +469,6 @@ final class PlayerViewModel: ObservableObject {
         saveProgress()
         player.pause()
         isPlaying = false
-    }
-
-    // MARK: - Controls auto-hide
-
-    func scheduleHideControls() {
-        hideControlsTask?.cancel()
-        showControls = true
-        hideControlsTask = Task {
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
-            guard !Task.isCancelled else { return }
-            // Jangan sembunyikan kontrol bila video belum jalan / belum
-            // siap / sedang error — kalau tidak, player terlihat hitam
-            // tanpa tombol apapun dan user tidak bisa berbuat apa-apa.
-            await MainActor.run {
-                if hasDisplayedVideoFrame && isPlaying
-                    && player.timeControlStatus == .playing
-                    && duration > 0 && !isLoading
-                    && !isPreparingPlayback && errorMessage == nil {
-                    showControls = false
-                }
-            }
-        }
-    }
-
-    func toggleControls() {
-        if showControls {
-            hideControlsTask?.cancel()
-            showControls = false
-        } else {
-            scheduleHideControls()
-        }
     }
 
     // MARK: - Time observer tick
@@ -585,28 +523,24 @@ final class PlayerViewModel: ObservableObject {
     }
 }
 
-// MARK: - AVPlayerLayer container
+// MARK: - Native iOS player
 
-final class PlayerLayerUIView: UIView {
-    override static var layerClass: AnyClass { AVPlayerLayer.self }
-    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-}
-
-struct PlayerLayerView: UIViewRepresentable {
+struct NativePlayerControllerView: UIViewControllerRepresentable {
     let player: AVPlayer
-    var onLayerReady: ((AVPlayerLayer) -> Void)?
 
-    func makeUIView(context: Context) -> PlayerLayerUIView {
-        let view = PlayerLayerUIView()
-        view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspect
-        view.backgroundColor = .black
-        onLayerReady?(view.playerLayer)
-        return view
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.videoGravity = .resizeAspect
+        return controller
     }
 
-    func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {
-        uiView.playerLayer.player = player
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player {
+            controller.player = player
+        }
     }
 }
 
@@ -635,18 +569,8 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            PlayerLayerView(player: viewModel.player) { layer in
-                viewModel.setupPiP(layer: layer)
-            }
+            NativePlayerControllerView(player: viewModel.player)
             .ignoresSafeArea()
-
-            // Area tap transparan di atas video (di bawah kontrol):
-            // tap di mana saja memunculkan/menyembunyikan kontrol.
-            // Sebelumnya tap hanya menempel di layer video dan tidak
-            // selalu sampai, jadi kontrol bisa hilang tanpa bisa kembali.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { viewModel.toggleControls() }
 
             if viewModel.isLoading || viewModel.isPreparingPlayback {
                 VStack(spacing: 12) {
@@ -657,9 +581,9 @@ struct PlayerView: View {
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.8))
                 }
+                .allowsHitTesting(false)
             }
 
-            // Subtitle overlay (always visible, above the video).
             if !viewModel.subtitleText.isEmpty {
                 VStack {
                     Spacer()
@@ -672,11 +596,11 @@ struct PlayerView: View {
                         .background(settings.subtitleBackgroundEnabled ? .black.opacity(0.65) : .clear)
                         .cornerRadius(6)
                         .padding(.horizontal, 24)
-                        .padding(.bottom, viewModel.showControls ? 132 : 48)
+                        .padding(.bottom, 92)
                 }
+                .allowsHitTesting(false)
             }
 
-            // Skip OP / ED buttons.
             if viewModel.showSkipIntro || viewModel.showSkipOutro {
                 VStack {
                     Spacer()
@@ -693,19 +617,13 @@ struct PlayerView: View {
                         }
                     }
                     .padding(.trailing, 20)
-                    .padding(.bottom, viewModel.showControls ? 140 : 100)
+                    .padding(.bottom, 112)
                 }
             }
 
-            // Controls overlay.
-            if viewModel.showControls {
-                VStack {
-                    topBar
-                    Spacer()
-                    centerControls
-                    Spacer()
-                    bottomBar
-                }
+            VStack {
+                topBar
+                Spacer()
             }
 
             if let errorMessage = viewModel.errorMessage {
@@ -741,7 +659,7 @@ struct PlayerView: View {
         .task { await viewModel.loadCurrentEpisode() }
         .onDisappear { viewModel.pauseForBackground() }
         .toolbar(.hidden, for: .navigationBar)
-        .statusBar(hidden: !viewModel.showControls)
+        .statusBar(hidden: false)
     }
 
     // MARK: - Controls
@@ -768,92 +686,32 @@ struct PlayerView: View {
             }
             Spacer()
             Menu {
-                Button("HiAnime") { viewModel.switchServer(.hianime) }
-                Button("HiAnimes.se") { viewModel.switchServer(.hianimesSe) }
-                Button("AniChan") { viewModel.switchServer(.anichan) }
-                Button("Otakudesu") { viewModel.switchServer(.otakudesu) }
+                Section("Server") {
+                    Button("HiAnime") { viewModel.switchServer(.hianime) }
+                    Button("HiAnimes.se") { viewModel.switchServer(.hianimesSe) }
+                    Button("AniChan") { viewModel.switchServer(.anichan) }
+                    Button("Otakudesu") { viewModel.switchServer(.otakudesu) }
+                }
+                Section("Kecepatan") {
+                    ForEach(speeds, id: \.self) { speed in
+                        Button("\(speed, specifier: "%.2g")×") { viewModel.setSpeed(speed) }
+                    }
+                }
+                Section("Episode") {
+                    Button("Episode sebelumnya") { viewModel.playPreviousEpisode() }
+                        .disabled(!viewModel.hasPreviousEpisode)
+                    Button("Episode berikutnya") { viewModel.playNextEpisode() }
+                        .disabled(!viewModel.hasNextEpisode)
+                }
             } label: {
-                Text("Server")
-                    .font(.system(size: 12, weight: .semibold))
+                Image(systemName: "ellipsis.circle.fill")
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.5))
-                    .cornerRadius(14)
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
-    }
-
-    private var centerControls: some View {
-        HStack(spacing: 48) {
-            Button { viewModel.seekBy(-10) } label: {
-                Image(systemName: "gobackward.10")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.white)
-            }
-            Button { viewModel.togglePlayPause() } label: {
-                Image(systemName: viewModel.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 64))
-                    .foregroundStyle(.white)
-            }
-            Button { viewModel.seekBy(10) } label: {
-                Image(systemName: "goforward.10")
-                    .font(.system(size: 28))
-                    .foregroundStyle(.white)
-            }
-        }
-    }
-
-    private var bottomBar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text(formatTime(viewModel.currentTime))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white)
-                Slider(value: Binding(
-                    get: { viewModel.currentTime },
-                    set: { viewModel.seek(to: $0) }),
-                       in: 0...(viewModel.duration > 0 ? viewModel.duration : 1))
-                    .tint(themeManager.current.accent)
-                Text(formatTime(viewModel.duration))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white)
-            }
-            HStack(spacing: 20) {
-                Button { viewModel.playPreviousEpisode() } label: {
-                    Image(systemName: "backward.end.fill")
-                }
-                .disabled(!viewModel.hasPreviousEpisode)
-                Menu {
-                    ForEach(speeds, id: \.self) { speed in
-                        Button("\(speed, specifier: "%.2g")×") { viewModel.setSpeed(speed) }
-                    }
-                } label: {
-                    Text("\(viewModel.playbackSpeed, specifier: "%.2g")×")
-                        .font(.system(size: 13, weight: .bold))
-                }
-                Button { viewModel.playNextEpisode() } label: {
-                    Image(systemName: "forward.end.fill")
-                }
-                .disabled(!viewModel.hasNextEpisode)
-                Spacer()
-                if viewModel.pipAvailable {
-                    Button { viewModel.togglePiP() } label: {
-                        Image(systemName: "pip.enter")
-                    }
-                }
-            }
-            .font(.system(size: 18))
-            .foregroundStyle(.white)
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
-        .background(
-            LinearGradient(colors: [.clear, .black.opacity(0.7)],
-                           startPoint: .top, endPoint: .bottom)
-        )
+        .background(.black.opacity(0.35))
     }
 
     private func formatTime(_ seconds: Double) -> String {
