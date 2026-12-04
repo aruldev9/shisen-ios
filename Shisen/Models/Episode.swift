@@ -15,6 +15,10 @@ struct Episode: Identifiable, Codable, Hashable {
     /// Which provider supplied this episode ("hianime", "anichan", "otakudesu", ...).
     var provider: String = ""
     var url: String = ""
+    var thumbnailURL: String = ""
+    var synopsis: String = ""
+    var airDate: String = ""
+    var seasonNumber: Int = 0
     var isWatched: Bool = false
     var progressMs: Int64 = 0
     var durationMs: Int64 = 0

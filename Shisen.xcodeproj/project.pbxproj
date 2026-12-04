@@ -39,6 +39,8 @@
 		2B8352DB5966FE2528B5E1B3 /* NetworkConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73D0CACF3EAD85D77FC6E807 /* NetworkConfig.swift */; };
 		C85B64922EB76A6DE8984F3E /* OtakudesuScraper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OtakudesuScraper.swift; path = OtakudesuScraper.swift; sourceTree = "<group>"; };
 		2FAF59DF094A8885FE46D657 /* OtakudesuScraper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C85B64922EB76A6DE8984F3E /* OtakudesuScraper.swift */; };
+		FD17D519F66E460F8C3499A2 /* KitsuClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KitsuClient.swift; path = KitsuClient.swift; sourceTree = "<group>"; };
+		88D11C41BA65435A8BA70E41 /* KitsuClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD17D519F66E460F8C3499A2 /* KitsuClient.swift */; };
 		D4918037B6EAD864701ECB6D /* Secrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Secrets.swift; path = Secrets.swift; sourceTree = "<group>"; };
 		89409FD196D1C6A9CC1CEE47 /* Secrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4918037B6EAD864701ECB6D /* Secrets.swift */; };
 		CCA7D2B7DBDD6DCAEACF3FA2 /* ShisenHTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShisenHTTPClient.swift; path = ShisenHTTPClient.swift; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 				728409F42C07FE926739B28B /* GtxTranslator.swift */,
 				2D63DC17B688673B8FB47F9E /* HTMLHelper.swift */,
 				5CCD1AE4FE5910E5E9CB5C03 /* HiAnimeClient.swift */,
+				FD17D519F66E460F8C3499A2 /* KitsuClient.swift */,
 				2225E8BCAB6953BA72810A7F /* HianimesSeClient.swift */,
 				9524B6BD936A56BADABF6264 /* InternetArchiveClient.swift */,
 				73D0CACF3EAD85D77FC6E807 /* NetworkConfig.swift */,
@@ -169,6 +172,7 @@
 				287B3875CCC83F64F2AC4666 /* GtxTranslator.swift in Sources */,
 				800A05AF13E7DBC5C80BA212 /* HTMLHelper.swift in Sources */,
 				55DA0154B9FDC97C417D1ED8 /* HiAnimeClient.swift in Sources */,
+				88D11C41BA65435A8BA70E41 /* KitsuClient.swift in Sources */,
 				3B487B3F0078EB4BA17CF727 /* HianimesSeClient.swift in Sources */,
 				929253BC159E9F30B56EE9C5 /* InternetArchiveClient.swift in Sources */,
 				2B8352DB5966FE2528B5E1B3 /* NetworkConfig.swift in Sources */,

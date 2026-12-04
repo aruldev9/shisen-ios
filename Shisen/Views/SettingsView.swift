@@ -127,7 +127,7 @@ struct SettingsView: View {
     private var aiSubtitleSection: some View {
         Section("AI Subtitle (Gemini)") {
             Toggle("Terjemahkan subtitle dengan Gemini", isOn: $settings.geminiTranslationEnabled)
-            Text("Pilih Gemini AI di player untuk menerjemahkan subtitle Inggris. Permintaan diproses per batch dengan maksimal dua proses bersamaan.")
+            Text("Pilih Gemini AI di player untuk menerjemahkan subtitle Inggris. Kini 60 baris per batch, sampai 3 permintaan bersamaan, dan hasil disimpan sementara agar pemutaran ulang lebih cepat.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if settings.geminiTranslationEnabled && !hasGeminiAPIKey {

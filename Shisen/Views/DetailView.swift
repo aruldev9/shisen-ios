@@ -22,6 +22,9 @@ struct DetailView: View {
 
     @State private var episodes: [Episode] = []
     @State private var isLoadingEpisodes = false
+    @State private var isLoadingEpisodeMetadata = false
+    @State private var episodeMetadataError: String?
+    @State private var loadedEpisodeMetadataKey: String?
     @State private var episodeError: String?
     @State private var selectedRange = 0
     @State private var seasons: [Anime] = []
@@ -38,6 +41,9 @@ struct DetailView: View {
     @State private var translatedEpisodeTitles: [String: String] = [:]
     @State private var isTranslatingEpisodeTitles = false
     @State private var episodeTitleTranslationError: String?
+    @State private var translatedEpisodeSynopses: [String: String] = [:]
+    @State private var isTranslatingEpisodeSynopses = false
+    @State private var episodeSynopsisTranslationError: String?
 
     private let rangeSize = 100
 
@@ -99,6 +105,12 @@ struct DetailView: View {
         .task { await translateSynopsisIfNeeded() }
         .task(id: displayedEpisodeTitlesKey) {
             await translateDisplayedEpisodeTitles()
+        }
+        .task(id: displayedEpisodeSynopsesKey) {
+            await translateDisplayedEpisodeSynopses()
+        }
+        .task(id: displayedEpisodeMetadataKey) {
+            await loadDisplayedEpisodeMetadata()
         }
         .onAppear { isBookmarked = store.isBookmarked(slug: anime.slug) }
         .navigationDestination(item: $selectedRelation) { anime in
@@ -252,7 +264,10 @@ struct DetailView: View {
                 Text("Episode")
                     .font(.system(size: 17, weight: .bold))
                 Spacer()
-                if isLoadingEpisodes || isTranslatingEpisodeTitles { ProgressView() }
+                if isLoadingEpisodes || isLoadingEpisodeMetadata
+                    || isTranslatingEpisodeTitles || isTranslatingEpisodeSynopses {
+                    ProgressView()
+                }
             }
             .padding(.horizontal, 16)
             if let episodeError {
@@ -261,8 +276,20 @@ struct DetailView: View {
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 16)
             }
+            if let episodeMetadataError {
+                Text(episodeMetadataError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
             if isTranslatingEpisodeTitles {
                 Text("Menerjemahkan judul episode ke Bahasa Indonesia…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
+            if isTranslatingEpisodeSynopses {
+                Text("Menerjemahkan deskripsi episode ke Bahasa Indonesia…")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -271,6 +298,12 @@ struct DetailView: View {
                 Text(episodeTitleTranslationError)
                     .font(.footnote)
                     .foregroundStyle(.orange)
+                    .padding(.horizontal, 16)
+            }
+            if let episodeSynopsisTranslationError {
+                Text(episodeSynopsisTranslationError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
             }
             if episodeRanges.count > 1 {
@@ -310,26 +343,72 @@ struct DetailView: View {
         let originalTitle = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackTitle = originalTitle.isEmpty ? "Episode \(episode.number)" : originalTitle
         let title = translatedEpisodeTitles[episode.id] ?? fallbackTitle
+        let synopsis = translatedEpisodeSynopses[episode.id] ?? episode.synopsis
+        let thumbnailURL = episode.thumbnailURL.isEmpty ? anime.poster : episode.thumbnailURL
+        let seasonEpisodeLabel = episode.seasonNumber > 0
+            ? "S\(episode.seasonNumber) E\(episode.number)" : "E\(episode.number)"
         return Button {
             if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
                 playerSelection = PlayerSelection(episodes: episodes, startIndex: idx)
             }
         } label: {
-            HStack(spacing: 12) {
-                Text("\(episode.number)")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(watched ? .white : themeManager.current.accent)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        watched ? themeManager.current.accent : themeManager.current.accent.opacity(0.14),
-                        in: RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    AsyncImage(url: URL(string: thumbnailURL)) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        case .failure:
+                            episodeThumbnailPlaceholder
+                        case .empty:
+                            episodeThumbnailPlaceholder.overlay {
+                                ProgressView().tint(.white)
+                            }
+                        @unknown default:
+                            episodeThumbnailPlaceholder
+                        }
+                    }
+                    .frame(width: 112, height: 124)
+                    .clipped()
 
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title.isEmpty ? "Episode \(episode.number)" : title)
-                        .font(.system(size: 14, weight: .semibold))
+                    Text(seasonEpisodeLabel)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.78), in: Capsule())
+                        .padding(7)
+
+                    if watched {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 24))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .black.opacity(0.85))
+                            .frame(width: 112, height: 124, alignment: .topTrailing)
+                            .padding(6)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(episode.number). \(title.isEmpty ? "Episode \(episode.number)" : title)")
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if let airDate = formattedEpisodeAirDate(episode.airDate) {
+                        Text(airDate)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !synopsis.isEmpty {
+                        Text(synopsis)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
 
                     if watched {
                         Label("Sudah ditonton", systemImage: "checkmark.circle.fill")
@@ -342,12 +421,8 @@ struct DetailView: View {
                             .frame(maxWidth: 180)
                     }
                 }
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                .padding(12)
             }
-            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(themeManager.current.surface)
             .overlay(
@@ -359,6 +434,27 @@ struct DetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Putar episode \(episode.number): \(title)")
+    }
+
+    private var episodeThumbnailPlaceholder: some View {
+        ZStack {
+            themeManager.current.surface
+            Image(systemName: "film")
+                .font(.system(size: 24))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func formattedEpisodeAirDate(_ value: String) -> String? {
+        guard !value.isEmpty else { return nil }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: value) else { return value }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "id_ID")
+        formatter.dateStyle = .medium
+        return formatter.string(from: date)
     }
 
     private func relationSection(title: String, items: [Anime]) -> some View {
@@ -392,6 +488,17 @@ struct DetailView: View {
         displayedEpisodes.map { "\($0.id):\($0.title)" }.joined(separator: "|")
     }
 
+    private var displayedEpisodeSynopsesKey: String {
+        displayedEpisodes.map { "\($0.id):\($0.synopsis)" }.joined(separator: "|")
+    }
+
+    private var displayedEpisodeMetadataKey: String {
+        guard let first = displayedEpisodes.first, let last = displayedEpisodes.last else {
+            return ""
+        }
+        return "\(anime.id):\(anime.idMal):\(first.number)-\(last.number)"
+    }
+
     private func translateDisplayedEpisodeTitles() async {
         episodeTitleTranslationError = nil
         let targets = displayedEpisodes.filter {
@@ -403,7 +510,7 @@ struct DetailView: View {
         defer { isTranslatingEpisodeTitles = false }
 
         do {
-            let translations = try await EnglishToIndonesianTranslator.translateEnglishBatch(
+            let translations = try await EnglishToIndonesianTranslator.translateAnyLanguageBatch(
                 targets.map(\.title))
             try Task.checkCancellation()
             for (episode, translation) in zip(targets, translations) {
@@ -418,6 +525,29 @@ struct DetailView: View {
         }
     }
 
+    private func translateDisplayedEpisodeSynopses() async {
+        let targets = displayedEpisodes.filter { $0.synopsis.count >= 20 }
+        guard !targets.isEmpty else { return }
+        isTranslatingEpisodeSynopses = true
+        episodeSynopsisTranslationError = nil
+        defer { isTranslatingEpisodeSynopses = false }
+
+        do {
+            let translations = try await EnglishToIndonesianTranslator.translateAnyLanguageBatch(
+                targets.map(\.synopsis))
+            try Task.checkCancellation()
+            for (episode, translation) in zip(targets, translations) {
+                if let translation, !translation.isEmpty {
+                    translatedEpisodeSynopses[episode.id] = translation
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            episodeSynopsisTranslationError = "Deskripsi asli tetap ditampilkan karena terjemahan gagal."
+        }
+    }
+
     // MARK: - Loading (mirrors DetailActivity.loadAccurateEpisodes)
 
     private func loadAll() async {
@@ -429,6 +559,40 @@ struct DetailView: View {
                 movies = settings.filterSafe(relations.movies)
                 await translateRelationTitles(in: seasons + movies)
             }
+        }
+    }
+
+    private func loadDisplayedEpisodeMetadata() async {
+        let key = displayedEpisodeMetadataKey
+        guard !key.isEmpty, key != loadedEpisodeMetadataKey,
+              let first = displayedEpisodes.first,
+              let last = displayedEpisodes.last else { return }
+        isLoadingEpisodeMetadata = true
+        episodeMetadataError = nil
+        defer { isLoadingEpisodeMetadata = false }
+
+        do {
+            let metadata = try await KitsuClient.getEpisodeMetadata(
+                anime: anime, episodeRange: first.number...last.number)
+            try Task.checkCancellation()
+            episodes = episodes.map { episode in
+                guard let details = metadata[episode.number] else { return episode }
+                var enriched = episode
+                if !details.title.isEmpty { enriched.title = details.title }
+                enriched.thumbnailURL = details.thumbnailURL
+                enriched.synopsis = details.synopsis
+                enriched.airDate = details.airDate
+                enriched.seasonNumber = details.seasonNumber
+                return enriched
+            }
+            loadedEpisodeMetadataKey = key
+            if metadata.isEmpty {
+                episodeMetadataError = "Info tambahan episode belum tersedia untuk anime ini."
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            episodeMetadataError = "Info episode tambahan tidak tersedia saat ini."
         }
     }
 

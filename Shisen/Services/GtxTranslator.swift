@@ -9,6 +9,7 @@
 
 import Foundation
 import NaturalLanguage
+import CryptoKit
 
 enum GtxTranslator {
     enum SourceLanguage {
@@ -258,8 +259,8 @@ enum GeminiSubtitleTranslator {
         }
     }
 
-    private static let batchSize = 40
-    private static let maximumConcurrentRequests = 2
+    private static let batchSize = 60
+    private static let maximumConcurrentRequests = 3
     private static let maximumRetries = 2
     private static let defaultPrompt = """
     You are an experienced anime subtitle translator. Translate each English subtitle into natural, concise Indonesian that fits the scene. Preserve names, honorifics, intent, and meaning. Do not add explanations or combine lines. Return only a JSON array of strings, with exactly one translated string per input line, in the same order.
@@ -281,6 +282,11 @@ enum GeminiSubtitleTranslator {
         guard let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: allowedModelCharacters),
               !encodedModel.isEmpty else {
             throw TranslationError.invalidModel
+        }
+        let trimmedPrompt = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cacheKey = translationCacheKey(cues, model: cleanModel, prompt: trimmedPrompt)
+        if let cached = cachedTranslation(for: cacheKey, matching: cues) {
+            return cached
         }
 
         let chunks = stride(from: 0, to: cues.count, by: batchSize).map { start in
@@ -327,7 +333,46 @@ enum GeminiSubtitleTranslator {
                 SubtitleCue(startMs: cue.startMs, endMs: cue.endMs, text: text)
             }
         }
+        cacheTranslation(translatedCues, for: cacheKey)
         return translatedCues
+    }
+
+    private static func translationCacheKey(_ cues: [SubtitleCue], model: String, prompt: String) -> String {
+        var data = Data("gemini-subtitle-v1".utf8)
+        appendField(model, to: &data)
+        appendField(prompt, to: &data)
+        for cue in cues {
+            appendField(String(cue.startMs), to: &data)
+            appendField(String(cue.endMs), to: &data)
+            appendField(cue.text, to: &data)
+        }
+        let digest = SHA256.hash(data: data)
+        let hash = digest.map { String(format: "%02x", $0) }.joined()
+        return "gemini-subtitle-\(hash)"
+    }
+
+    private static func appendField(_ value: String, to data: inout Data) {
+        let bytes = Data(value.utf8)
+        var length = UInt64(bytes.count).bigEndian
+        withUnsafeBytes(of: &length) { data.append(contentsOf: $0) }
+        data.append(bytes)
+    }
+
+    private static func cachedTranslation(for key: String, matching cues: [SubtitleCue]) -> [SubtitleCue]? {
+        guard let value = ShisenStore.shared.getCache(key: key),
+              let data = value.data(using: .utf8),
+              let translated = try? JSONDecoder().decode([SubtitleCue].self, from: data),
+              translated.count == cues.count,
+              zip(translated, cues).allSatisfy({ $0.startMs == $1.startMs && $0.endMs == $1.endMs }) else {
+            return nil
+        }
+        return translated
+    }
+
+    private static func cacheTranslation(_ cues: [SubtitleCue], for key: String) {
+        guard let data = try? JSONEncoder().encode(cues),
+              let value = String(data: data, encoding: .utf8) else { return }
+        ShisenStore.shared.setCache(key: key, value: value)
     }
 
     private static func translateChunk(
