@@ -11,6 +11,7 @@
 import SwiftUI
 import AVKit
 import AVFoundation
+import UniformTypeIdentifiers
 
 // MARK: - HLS resource loader (Referer on EVERY request)
 //
@@ -66,9 +67,12 @@ final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
                 request.setValue("bytes=\(start)-", forHTTPHeaderField: "Range")
             }
         }
-        let isPlaylist = url.absoluteString.contains(".m3u8")
+        let pathExtension = url.pathExtension.lowercased()
+        let isPlaylist = pathExtension == "m3u8"
+        let requestID = ObjectIdentifier(loadingRequest)
         let task = session.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
+            defer { self.removeTask(for: requestID) }
             if let error {
                 loadingRequest.finishLoading(with: error)
                 return
@@ -90,32 +94,37 @@ final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
                 data = Data(rewritten.utf8)
             }
             if let info = loadingRequest.contentInformationRequest {
-                let lower = url.absoluteString.lowercased()
-                if lower.contains(".m3u8") {
-                    info.contentType = "application/vnd.apple.mpegurl"
-                } else if lower.contains(".mp4") {
-                    info.contentType = "video/mp4"
+                let mimeType = http.mimeType?.lowercased()
+                let contentType: UTType
+                if isPlaylist {
+                    contentType = UTType(filenameExtension: "m3u8") ?? .data
+                } else if ["mp4", "m4v", "m4s", "cmfv"].contains(pathExtension) {
+                    contentType = UTType(filenameExtension: "mp4") ?? .data
+                } else if ["ts", "mts"].contains(pathExtension)
+                            || ["image/jpeg", "image/png", "image/webp", "text/html", "text/plain",
+                                "text/css", "application/javascript", "text/javascript"]
+                            .contains(mimeType ?? "") {
+                    // Some HLS hosts return TS segments with an unrelated MIME
+                    // type or extension; AVPlayer still needs the TS UTI.
+                    contentType = UTType(filenameExtension: "ts") ?? .data
+                } else if let mimeType, let responseType = UTType(mimeType: mimeType) {
+                    contentType = responseType
                 } else {
-                    // Segmen HLS di sini SELALU MPEG-TS, walau URL-nya
-                    // memakai ekstensi palsu (.jpg/.html/.js/.css/.txt/
-                    // .png/.webp) dan server menjawab Content-Type
-                    // image/jpeg — terbukti live untuk Megaplay/
-                    // nexabloom (seg-f1-00000.jpg -> image/jpeg, 200).
-                    // AVPlayer tidak bisa memecah segmen TS yang
-                    // dilabeli image/jpeg, jadi hasilnya layar hitam.
-                    // Paksa MP2T untuk semua respons non-playlist
-                    // non-mp4; ekstensi .ts (dramahot *.ts.jpg) juga
-                    // tercakup di sini.
-                    info.contentType = "video/MP2T"
+                    contentType = UTType(filenameExtension: "ts") ?? .data
                 }
-                info.contentLength = Int64(data.count)
+                info.contentType = contentType.identifier
+                let rangeLength = http.value(forHTTPHeaderField: "Content-Range")?
+                    .split(separator: "/").last.flatMap { Int64($0) }
+                info.contentLength = isPlaylist ? Int64(data.count)
+                    : rangeLength ?? (http.expectedContentLength > 0
+                        ? http.expectedContentLength : Int64(data.count))
                 info.isByteRangeAccessSupported = true
             }
             loadingRequest.dataRequest?.respond(with: data)
             loadingRequest.finishLoading()
         }
         lock.lock()
-        tasks[ObjectIdentifier(loadingRequest)] = task
+        tasks[requestID] = task
         lock.unlock()
         task.resume()
         return true
@@ -127,6 +136,12 @@ final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
         let task = tasks.removeValue(forKey: ObjectIdentifier(loadingRequest))
         lock.unlock()
         task?.cancel()
+    }
+
+    private func removeTask(for requestID: ObjectIdentifier) {
+        lock.lock()
+        tasks.removeValue(forKey: requestID)
+        lock.unlock()
     }
 }
 
@@ -278,8 +293,8 @@ final class PlayerViewModel: ObservableObject {
                 headers["Origin"] = referer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             }
             let item: AVPlayerItem
-            if useNativePlayback {
-                // Percobaan terakhir: AVPlayer native tanpa loader.
+            if useNativePlayback || !source.isHls {
+                // Progressive sources should stay on AVPlayer's native URL path.
                 let nativeAsset = AVURLAsset(url: streamURL,
                                              options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
                 item = AVPlayerItem(asset: nativeAsset)
@@ -301,7 +316,8 @@ final class PlayerViewModel: ObservableObject {
             // left the player stuck on the spinner forever.
             itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 Task { @MainActor in
-                    guard let self, item.status == .failed else { return }
+                    guard let self, self.player.currentItem === item,
+                          item.status == .failed else { return }
                     await self.handlePlaybackFailure(source: source, error: item.error)
                 }
             }
