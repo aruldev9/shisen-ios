@@ -64,7 +64,7 @@ struct SettingsView: View {
                 }
 
                 Section("Konten") {
-                    Toggle("Mode aman (sembunyikan konten dewasa)", isOn: $settings.safeModeEnabled)
+                    Toggle("Mode aman (sembunyikan konten dewasa)", isOn: $settings.safeMode)
                     Toggle("Haptic feedback", isOn: $settings.hapticEnabled)
                 }
 
