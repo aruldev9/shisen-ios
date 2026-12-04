@@ -103,7 +103,7 @@ enum AniChanClient {
                         continue
                     }
                     guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { break }
-                    let decrypted = try decryptPayload(raw)
+                    let decrypted = try await decryptPayload(raw)
                     if let servers = decrypted["servers"] as? [[String: Any]], !servers.isEmpty {
                         serversList = servers
                     }
@@ -204,7 +204,7 @@ enum AniChanClient {
 
     // MARK: - Payload decryption (AES-GCM, key = HMAC-SHA256(O XOR B, tokenN))
 
-    private static func decryptPayload(_ raw: [String: Any]) throws -> [String: Any] {
+    private static func decryptPayload(_ raw: [String: Any]) async throws -> [String: Any] {
         guard raw["v"] as? Int == 1,
               let ivB64 = raw["i"] as? String,
               let cipherB64 = raw["d"] as? String,
