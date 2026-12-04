@@ -73,7 +73,27 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Slider(value: $settings.subtitleFontSize, in: 14...25, step: 1)
+            // Delay subtitle (Android: subtitle offset picker).
+            // Nilai ini sebelumnya tersimpan tapi tidak ada UI-nya dan
+            // tidak pernah dipakai player — sekarang keduanya diperbaiki.
+            HStack {
+                Text("Delay subtitle")
+                Spacer()
+                Text(offsetLabel)
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: Binding(
+                get: { Double(settings.subtitleOffsetMs) / 1000 },
+                set: { settings.subtitleOffsetMs = Int64($0 * 1000) }
+            ), in: -5...5, step: 0.5)
+            Toggle("Latar belakang subtitle", isOn: $settings.subtitleBackgroundEnabled)
         }
+    }
+
+    private var offsetLabel: String {
+        let s = Double(settings.subtitleOffsetMs) / 1000
+        if s == 0 { return "0 dtk" }
+        return String(format: "%+.1f dtk", s)
     }
 
     private var playerSection: some View {

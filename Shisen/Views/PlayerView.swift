@@ -228,8 +228,27 @@ final class PlayerViewModel: ObservableObject {
         subtitleText = ""
         aniSkipFetched = false
         do {
-            var source = try await StreamResolver.resolveWithServer(
-                anime: anime, episode: currentEpisode, preferredServer: preferredServer)
+            // Batas 30 detik untuk mencari stream: tanpa ini, bila semua
+            // tier macet, player bisa hitam + spinner selamanya tanpa
+            // pesan apapun (tidak ada watchdog sebelum item dibuat).
+            var source = try await withThrowingTaskGroup(of: StreamSource.self) { group in
+                group.addTask {
+                    try await StreamResolver.resolveWithServer(
+                        anime: anime, episode: currentEpisode, preferredServer: preferredServer)
+                }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: 30_000_000_000)
+                    throw NSError(domain: "shisen.stream", code: -2,
+                                  userInfo: [NSLocalizedDescriptionKey:
+                                                "Mencari stream lebih dari 30 detik — coba server lain dari menu Server."])
+                }
+                defer { group.cancelAll() }
+                guard let resolved = try await group.next() else {
+                    throw NSError(domain: "shisen.stream", code: -3,
+                                  userInfo: [NSLocalizedDescriptionKey: "Tidak ada stream yang ditemukan."])
+                }
+                return resolved
+            }
             // AniSkip enrichment when the stream did not carry intro/outro.
             await AniSkipClient.enrichIfNeeded(
                 source: &source, malId: anime.idMal, episodeNumber: currentEpisode.number,
@@ -303,6 +322,9 @@ final class PlayerViewModel: ObservableObject {
             player.play()
             isPlaying = true
             // Subtitles (Smart Merge pipeline).
+            // Delay subtitle dari Pengaturan — sebelumnya tersimpan tapi
+            // tidak pernah dipakai player.
+            subtitleManager.offsetMs = settings.subtitleOffsetMs
             if settings.defaultSubtitleLang != AppSettings.subLangOff {
                 await subtitleManager.loadFromTracks(source.subtitles, title: anime.displayTitle,
                                                      episode: currentEpisode.number)
@@ -449,7 +471,14 @@ final class PlayerViewModel: ObservableObject {
         hideControlsTask = Task {
             try? await Task.sleep(nanoseconds: 3_500_000_000)
             guard !Task.isCancelled else { return }
-            await MainActor.run { showControls = false }
+            // Jangan sembunyikan kontrol bila video belum jalan / belum
+            // siap / sedang error — kalau tidak, player terlihat hitam
+            // tanpa tombol apapun dan user tidak bisa berbuat apa-apa.
+            await MainActor.run {
+                if isPlaying && duration > 0 && !isLoading && errorMessage == nil {
+                    showControls = false
+                }
+            }
         }
     }
 
@@ -568,10 +597,24 @@ struct PlayerView: View {
                 viewModel.setupPiP(layer: layer)
             }
             .ignoresSafeArea()
-            .onTapGesture { viewModel.toggleControls() }
+
+            // Area tap transparan di atas video (di bawah kontrol):
+            // tap di mana saja memunculkan/menyembunyikan kontrol.
+            // Sebelumnya tap hanya menempel di layer video dan tidak
+            // selalu sampai, jadi kontrol bisa hilang tanpa bisa kembali.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { viewModel.toggleControls() }
 
             if viewModel.isLoading {
-                ProgressView().tint(.white).scaleEffect(1.4)
+                VStack(spacing: 12) {
+                    ProgressView().tint(.white).scaleEffect(1.4)
+                    Text(viewModel.currentServerName.isEmpty
+                         ? "Mencari stream Episode \(viewModel.currentEpisode.number)…"
+                         : "Memuat dari \(viewModel.currentServerName)…")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.8))
+                }
             }
 
             // Subtitle overlay (always visible, above the video).
@@ -584,7 +627,7 @@ struct PlayerView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(.black.opacity(0.65))
+                        .background(settings.subtitleBackgroundEnabled ? .black.opacity(0.65) : .clear)
                         .cornerRadius(6)
                         .padding(.horizontal, 24)
                         .padding(.bottom, viewModel.showControls ? 132 : 48)
