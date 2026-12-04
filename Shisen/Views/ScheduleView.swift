@@ -91,6 +91,7 @@ struct ScheduleView: View {
                         .listStyle(.plain)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .navigationTitle("Jadwal")
             .navigationDestination(item: $selectedAnime) { anime in
