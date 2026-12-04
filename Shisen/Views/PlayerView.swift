@@ -168,6 +168,11 @@ final class PlayerViewModel: ObservableObject {
     private var aniSkipFetched = false
     private var hideControlsTask: Task<Void, Never>?
     private var currentSource: StreamSource?
+    // Server yang sudah dicoba & gagal memutar di episode ini — dipakai
+    // untuk pindah server otomatis saat item AVPlayer gagal (mis. CDN
+    // diblokir di jaringan user), bukan diam di layar hitam.
+    private var failedServers: Set<StreamResolver.PreferredServer> = []
+    private var currentPreferredServer: StreamResolver.PreferredServer = .hianime
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -203,10 +208,15 @@ final class PlayerViewModel: ObservableObject {
 
     // MARK: - Loading
 
-    func loadCurrentEpisode(preferredServer: StreamResolver.PreferredServer = .hianime) async {
+    func loadCurrentEpisode(preferredServer: StreamResolver.PreferredServer = .hianime,
+                            isAutoRetry: Bool = false) async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
+        if !isAutoRetry {
+            failedServers = []
+            currentPreferredServer = preferredServer
+        }
         saveProgress()
         subtitleManager.clearCues()
         subtitleText = ""
@@ -254,10 +264,20 @@ final class PlayerViewModel: ObservableObject {
             // left the player stuck on the spinner forever.
             itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
                 Task { @MainActor in
-                    if item.status == .failed {
-                        self?.errorMessage = item.error?.localizedDescription
+                    guard let self, item.status == .failed else { return }
+                    self.isPlaying = false
+                    // Item gagal diputar (mis. CDN diblokir / segmen tidak
+                    // bisa dibaca) — jangan diam di layar hitam: coba
+                    // server berikutnya yang belum dicoba di episode ini.
+                    self.failedServers.insert(self.currentPreferredServer)
+                    let order: [StreamResolver.PreferredServer] = [.hianime, .hianimesSe, .anichan, .otakudesu]
+                    if let next = order.first(where: { !self.failedServers.contains($0) }) {
+                        self.errorMessage = "Server \(source.server) gagal, pindah ke server lain…"
+                        self.currentPreferredServer = next
+                        await self.loadCurrentEpisode(preferredServer: next, isAutoRetry: true)
+                    } else {
+                        self.errorMessage = item.error?.localizedDescription
                             ?? "Gagal memutar video (server \(source.server))"
-                        self?.isPlaying = false
                     }
                 }
             }

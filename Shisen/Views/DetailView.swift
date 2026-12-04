@@ -30,35 +30,39 @@ struct DetailView: View {
     var body: some View {
         ZStack {
             themeManager.current.background.ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    bannerSection
-                    titleSection
-                    if !anime.genres.isEmpty { genreChips }
-                    if !anime.synopsis.isEmpty {
-                        Text(HTMLHelper.cleanSynopsis(anime.synopsis))
-                            .font(.system(size: 14))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 16)
+            // GeometryReader memberi lebar PASTI (= lebar layar) ke isi
+            // halaman. Perbaikan v16 (.frame(maxWidth:.infinity) saja)
+            // ternyata tidak cukup: begitu gambar banner / lane relasi
+            // selesai dimuat, konten async itu tetap mendorong VStack
+            // melebar — di HP user: awalnya rapi, lalu melebar. Dengan
+            // lebar yang dikunci di sini, tidak ada anak yang bisa
+            // melebar lagi; gambar yang lebih lebar terpotong rapi.
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        bannerSection
+                        titleSection
+                        if !anime.genres.isEmpty { genreChips }
+                        if !anime.synopsis.isEmpty {
+                            Text(HTMLHelper.cleanSynopsis(anime.synopsis))
+                                .font(.system(size: 14))
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 16)
+                        }
+                        episodeSection
+                        if !seasons.isEmpty {
+                            relationSection(title: "Season & Series Terkait", items: seasons)
+                        }
+                        if !movies.isEmpty {
+                            relationSection(title: "Movie Terkait", items: movies)
+                        }
                     }
-                    episodeSection
-                    if !seasons.isEmpty {
-                        relationSection(title: "Season & Series Terkait", items: seasons)
-                    }
-                    if !movies.isEmpty {
-                        relationSection(title: "Movie Terkait", items: movies)
-                    }
+                    .frame(width: geo.size.width, alignment: .leading)
+                    .padding(.bottom, 24)
                 }
-                // Lebar konten dipaksa selebar layar: tanpa ini, banner
-                // (gambar resizable dengan .frame(height:) saja) melebar
-                // mengikuti ukuran asli gambar dan mendorong seluruh
-                // VStack lebih lebar dari layar — judul & sinopsis jadi
-                // terpotong kiri-kanan. Penyebab detail berantakan di v15.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 24)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
