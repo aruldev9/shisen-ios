@@ -23,7 +23,7 @@ jobs:
             -target Shisen \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
+            CONFIGURATION_BUILD_DIR="$PWD/build-output" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -32,7 +32,7 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -r "build/Build/Products/Release-iphoneos/Shisen.app" Payload/
+          cp -r "build-output/Shisen.app" Payload/
           zip -r Shisen-unsigned.ipa Payload
           ls -lh Shisen-unsigned.ipa
 
