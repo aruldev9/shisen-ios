@@ -764,7 +764,7 @@ struct PlayerView: View {
                             Task { await viewModel.loadCurrentEpisode() }
                         }
                         .buttonStyle(.borderedProminent)
-                        Button("Tutup") { dismiss() }
+                        Button("Tutup") { closePlayer() }
                             .foregroundStyle(.white)
                     }
                     .padding(24)
@@ -794,13 +794,13 @@ struct PlayerView: View {
         }
         .onDisappear {
             hideControlsTask?.cancel()
-            viewModel.pauseForBackground()
             InterfaceOrientationManager.set(.portrait)
         }
         .onAppear {
             migrateVideoScalingMode()
             InterfaceOrientationManager.set(.landscape)
         }
+        .interactiveDismissDisabled()
         .toolbar(.hidden, for: .navigationBar)
         .statusBar(hidden: false)
     }
@@ -887,7 +887,7 @@ struct PlayerView: View {
 
     private var topBar: some View {
         HStack {
-            Button { viewModel.pauseForBackground(); dismiss() } label: {
+            Button { closePlayer() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
@@ -980,6 +980,11 @@ struct PlayerView: View {
             videoScalingModeRaw = VideoScalingMode.fill.rawValue
         }
         didMigrateVideoScalingMode = true
+    }
+
+    private func closePlayer() {
+        viewModel.pauseForBackground()
+        dismiss()
     }
 
     private func toggleControls() {
