@@ -93,13 +93,20 @@ final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
                 let lower = url.absoluteString.lowercased()
                 if lower.contains(".m3u8") {
                     info.contentType = "application/vnd.apple.mpegurl"
-                } else if lower.contains(".ts") {
-                    // Segments are served as *.ts.jpg by dramahot — still TS.
-                    info.contentType = "video/MP2T"
                 } else if lower.contains(".mp4") {
                     info.contentType = "video/mp4"
-                } else if let mime = http.mimeType, !mime.isEmpty {
-                    info.contentType = mime
+                } else {
+                    // Segmen HLS di sini SELALU MPEG-TS, walau URL-nya
+                    // memakai ekstensi palsu (.jpg/.html/.js/.css/.txt/
+                    // .png/.webp) dan server menjawab Content-Type
+                    // image/jpeg — terbukti live untuk Megaplay/
+                    // nexabloom (seg-f1-00000.jpg -> image/jpeg, 200).
+                    // AVPlayer tidak bisa memecah segmen TS yang
+                    // dilabeli image/jpeg, jadi hasilnya layar hitam.
+                    // Paksa MP2T untuk semua respons non-playlist
+                    // non-mp4; ekstensi .ts (dramahot *.ts.jpg) juga
+                    // tercakup di sini.
+                    info.contentType = "video/MP2T"
                 }
                 info.contentLength = Int64(data.count)
                 info.isByteRangeAccessSupported = true

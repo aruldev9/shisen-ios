@@ -52,6 +52,12 @@ struct DetailView: View {
                         relationSection(title: "Movie Terkait", items: movies)
                     }
                 }
+                // Lebar konten dipaksa selebar layar: tanpa ini, banner
+                // (gambar resizable dengan .frame(height:) saja) melebar
+                // mengikuti ukuran asli gambar dan mendorong seluruh
+                // VStack lebih lebar dari layar — judul & sinopsis jadi
+                // terpotong kiri-kanan. Penyebab detail berantakan di v15.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 24)
             }
         }
@@ -89,10 +95,12 @@ struct DetailView: View {
                 default: Rectangle().fill(themeManager.current.surface)
                 }
             }
+            .frame(maxWidth: .infinity)
             .frame(height: 220)
             .clipped()
             LinearGradient(colors: [.clear, themeManager.current.background.opacity(0.9)],
                            startPoint: .top, endPoint: .bottom)
+                .frame(maxWidth: .infinity)
                 .frame(height: 220)
             HStack(alignment: .bottom, spacing: 12) {
                 AsyncImage(url: URL(string: anime.poster)) { phase in
@@ -122,6 +130,7 @@ struct DetailView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private var titleSection: some View {
@@ -145,6 +154,7 @@ struct DetailView: View {
                     .foregroundStyle(themeManager.current.accent)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
     }
 
