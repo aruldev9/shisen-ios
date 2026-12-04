@@ -45,6 +45,7 @@ struct ScheduleView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                     }
+                    .frame(height: 56)
                     if isLoading {
                         ProgressView().padding(.top, 40)
                     } else if let errorMessage {
