@@ -100,8 +100,11 @@ enum StreamResolver {
             throw NSError(domain: "shisen.stream", code: -2,
                           userInfo: [NSLocalizedDescriptionKey: "HiAnime dilewati (negative cache)"])
         }
-        if let cachedSlug = await Cache.shared.cachedSlug(for: anime.slug)
-            ?? (anime.id > 0 ? await Cache.shared.cachedSlug(for: String(anime.id)) : nil) {
+        var cachedSlug = await Cache.shared.cachedSlug(for: anime.slug)
+        if cachedSlug == nil, anime.id > 0 {
+            cachedSlug = await Cache.shared.cachedSlug(for: String(anime.id))
+        }
+        if let cachedSlug = cachedSlug {
             return try await fetchHiAnimeEpisodeAndResolve(slug: cachedSlug, anime: anime, episode: &episode)
         }
         // Title search → best slug → episode list → resolve.
