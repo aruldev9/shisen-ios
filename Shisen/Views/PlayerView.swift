@@ -231,10 +231,14 @@ final class PlayerViewModel: ObservableObject {
             // Batas 30 detik untuk mencari stream: tanpa ini, bila semua
             // tier macet, player bisa hitam + spinner selamanya tanpa
             // pesan apapun (tidak ada watchdog sebelum item dibuat).
+            // Nilai disalin ke lokal dulu: closure addTask tidak boleh
+            // memakai properti self secara implisit (error build #22).
+            let resolveAnime = anime
+            let resolveEpisode = currentEpisode
             var source = try await withThrowingTaskGroup(of: StreamSource.self) { group in
                 group.addTask {
                     try await StreamResolver.resolveWithServer(
-                        anime: anime, episode: currentEpisode, preferredServer: preferredServer)
+                        anime: resolveAnime, episode: resolveEpisode, preferredServer: preferredServer)
                 }
                 group.addTask {
                     try await Task.sleep(nanoseconds: 30_000_000_000)
