@@ -149,6 +149,20 @@ final class HLSResourceLoaderDelegate: NSObject, AVAssetResourceLoaderDelegate {
 
 @MainActor
 final class PlayerViewModel: ObservableObject {
+    enum SubtitleChoice: String, CaseIterable {
+        case automatic
+        case gemini
+        case off
+
+        var title: String {
+            switch self {
+            case .automatic: "Otomatis"
+            case .gemini: "Gemini AI"
+            case .off: "Mati"
+            }
+        }
+    }
+
     let anime: Anime
     let episodes: [Episode]
     @Published var currentIndex: Int
@@ -162,6 +176,7 @@ final class PlayerViewModel: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var duration: Double = 0
     @Published var videoSize: CGSize = .zero
+    @Published var subtitleChoice: SubtitleChoice = .automatic
     @Published var subtitleText = ""
     @Published var subtitleTranslationError: String?
     @Published var showSkipIntro = false
@@ -198,6 +213,11 @@ final class PlayerViewModel: ObservableObject {
         self.episodes = episodes
         self.currentIndex = startIndex
         self.playbackSpeed = settings.playbackSpeed
+        if settings.defaultSubtitleLang == AppSettings.subLangOff {
+            self.subtitleChoice = .off
+        } else if settings.geminiTranslationEnabled {
+            self.subtitleChoice = .gemini
+        }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try AVAudioSession.sharedInstance().setActive(true)
@@ -229,6 +249,41 @@ final class PlayerViewModel: ObservableObject {
     var currentEpisode: Episode { episodes[currentIndex] }
     var hasNextEpisode: Bool { currentIndex + 1 < episodes.count }
     var hasPreviousEpisode: Bool { currentIndex > 0 }
+
+    func selectSubtitle(_ choice: SubtitleChoice) async {
+        subtitleChoice = choice
+        switch choice {
+        case .automatic:
+            subtitleManager.setEnabled(true)
+            settings.geminiTranslationEnabled = false
+            if settings.defaultSubtitleLang == AppSettings.subLangOff {
+                settings.defaultSubtitleLang = AppSettings.subLangID
+            }
+        case .gemini:
+            subtitleManager.setEnabled(true)
+            settings.defaultSubtitleLang = AppSettings.subLangID
+            settings.geminiTranslationEnabled = true
+        case .off:
+            settings.defaultSubtitleLang = AppSettings.subLangOff
+            subtitleManager.setEnabled(false)
+            subtitleManager.clearCues()
+            subtitleText = ""
+            subtitleTranslationError = nil
+            return
+        }
+
+        guard let source = currentSource else { return }
+        subtitleManager.offsetMs = settings.subtitleOffsetMs
+        subtitleManager.clearCues()
+        subtitleTranslationError = nil
+        await subtitleManager.loadFromTracks(
+            source.subtitles,
+            title: anime.displayTitle,
+            episode: currentEpisode.number,
+            preferGemini: choice == .gemini)
+        subtitleTranslationError = subtitleManager.translationError
+        subtitleText = subtitleManager.currentText(at: Int64(currentTime * 1000))
+    }
 
     // MARK: - Loading
 
@@ -363,9 +418,13 @@ final class PlayerViewModel: ObservableObject {
             // tidak pernah dipakai player.
             subtitleManager.offsetMs = settings.subtitleOffsetMs
             if settings.defaultSubtitleLang != AppSettings.subLangOff {
+                subtitleManager.setEnabled(true)
                 await subtitleManager.loadFromTracks(source.subtitles, title: anime.displayTitle,
-                                                     episode: currentEpisode.number)
+                                                     episode: currentEpisode.number,
+                                                     preferGemini: subtitleChoice == .gemini)
                 subtitleTranslationError = subtitleManager.translationError
+            } else {
+                subtitleManager.setEnabled(false)
             }
         } catch {
             isPreparingPlayback = false
@@ -538,16 +597,39 @@ final class PlayerViewModel: ObservableObject {
 
 // MARK: - Native iOS player
 
-struct NativePlayerControllerView: UIViewControllerRepresentable {
+private enum VideoScalingMode: String, CaseIterable {
+    case fit
+    case fill
+    case stretch
+
+    var title: String {
+        switch self {
+        case .fit: "Fit — seluruh gambar"
+        case .fill: "Isi layar — potong sisi"
+        case .stretch: "Regang — penuh, rasio berubah"
+        }
+    }
+
+    var videoGravity: AVLayerVideoGravity {
+        switch self {
+        case .fit: .resizeAspect
+        case .fill: .resizeAspectFill
+        case .stretch: .resize
+        }
+    }
+}
+
+private struct NativePlayerSurfaceView: UIViewControllerRepresentable {
     let player: AVPlayer
-    let aspectFill: Bool
+    let scalingMode: VideoScalingMode
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = player
-        controller.showsPlaybackControls = true
+        controller.showsPlaybackControls = false
         controller.allowsPictureInPicturePlayback = true
-        controller.videoGravity = aspectFill ? .resizeAspectFill : .resizeAspect
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.videoGravity = scalingMode.videoGravity
         return controller
     }
 
@@ -555,7 +637,7 @@ struct NativePlayerControllerView: UIViewControllerRepresentable {
         if controller.player !== player {
             controller.player = player
         }
-        controller.videoGravity = aspectFill ? .resizeAspectFill : .resizeAspect
+        controller.videoGravity = scalingMode.videoGravity
     }
 }
 
@@ -570,7 +652,12 @@ struct PlayerView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel: PlayerViewModel
-    @AppStorage("player_video_aspect_fill") private var aspectFill = false
+    @AppStorage("player_video_scaling_mode") private var videoScalingModeRaw = VideoScalingMode.fit.rawValue
+    @AppStorage("player_video_scaling_mode_migrated") private var didMigrateVideoScalingMode = false
+    @State private var controlsVisible = true
+    @State private var isScrubbing = false
+    @State private var scrubberValue = 0.0
+    @State private var hideControlsTask: Task<Void, Never>?
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -581,6 +668,9 @@ struct PlayerView: View {
     }
 
     private let speeds: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+    private var videoScalingMode: VideoScalingMode {
+        VideoScalingMode(rawValue: videoScalingModeRaw) ?? .fit
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -590,8 +680,11 @@ struct PlayerView: View {
 
             ZStack {
                 Color.black.ignoresSafeArea()
-                NativePlayerControllerView(player: viewModel.player, aspectFill: aspectFill)
+                NativePlayerSurfaceView(player: viewModel.player, scalingMode: videoScalingMode)
                     .frame(width: stageSize.width, height: stageSize.height)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: toggleControls)
 
                 if viewModel.isLoading || viewModel.isPreparingPlayback {
                     VStack(spacing: 12) {
@@ -605,6 +698,12 @@ struct PlayerView: View {
                     .allowsHitTesting(false)
                 }
 
+                if controlsVisible {
+                    controlsOverlay
+                        .frame(width: stageSize.width, height: stageSize.height)
+                        .transition(.opacity)
+                }
+
                 if !viewModel.subtitleText.isEmpty {
                     Text(viewModel.subtitleText)
                         .font(.system(size: CGFloat(settings.subtitleFontSize), weight: .semibold))
@@ -616,7 +715,7 @@ struct PlayerView: View {
                         .cornerRadius(6)
                         .frame(maxWidth: max(0, stageSize.width - 32))
                         .position(x: stageOrigin.x + stageSize.width / 2,
-                                  y: stageOrigin.y + stageSize.height * 0.78)
+                                  y: stageOrigin.y + stageSize.height * settings.subtitleVerticalPosition)
                         .allowsHitTesting(false)
                 }
 
@@ -647,12 +746,9 @@ struct PlayerView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(themeManager.current.accent)
                     .position(x: stageOrigin.x + stageSize.width - 76,
-                              y: stageOrigin.y + stageSize.height * 0.66)
-                }
-
-                VStack {
-                    topBar
-                    Spacer()
+                              y: stageOrigin.y + stageSize.height * 0.56)
+                    .opacity(controlsVisible ? 1 : 0)
+                    .allowsHitTesting(controlsVisible)
                 }
 
                 if let errorMessage = viewModel.errorMessage {
@@ -688,12 +784,106 @@ struct PlayerView: View {
             Text("Episode \(viewModel.currentEpisode.number) sudah pernah ditonton sebagian.")
         }
         .task { await viewModel.loadCurrentEpisode() }
-        .onDisappear { viewModel.pauseForBackground() }
+        .onChange(of: viewModel.isPlaying) { _, isPlaying in
+            if isPlaying {
+                revealControlsAndScheduleHide()
+            } else {
+                hideControlsTask?.cancel()
+                controlsVisible = true
+            }
+        }
+        .onDisappear {
+            hideControlsTask?.cancel()
+            viewModel.pauseForBackground()
+            InterfaceOrientationManager.set(.portrait)
+        }
+        .onAppear {
+            migrateVideoScalingMode()
+            InterfaceOrientationManager.set(.landscape)
+        }
         .toolbar(.hidden, for: .navigationBar)
         .statusBar(hidden: false)
     }
 
     // MARK: - Controls
+
+    private var controlsOverlay: some View {
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.68), location: 0),
+                    .init(color: .clear, location: 0.38),
+                    .init(color: .clear, location: 0.58),
+                    .init(color: .black.opacity(0.72), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom)
+                .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                topBar
+                Spacer(minLength: 0)
+                playbackControls
+                Spacer(minLength: 0)
+                timelineControls
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+    }
+
+    private var playbackControls: some View {
+        HStack(spacing: 44) {
+            Button { viewModel.seekBy(-10) } label: {
+                Image(systemName: "gobackward.10")
+                    .font(.system(size: 30, weight: .regular))
+            }
+            .accessibilityLabel("Mundur 10 detik")
+
+            Button { viewModel.togglePlayPause() } label: {
+                Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 30, weight: .semibold))
+                    .frame(width: 68, height: 68)
+                    .background(.white.opacity(0.18), in: Circle())
+            }
+            .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
+
+            Button { viewModel.seekBy(10) } label: {
+                Image(systemName: "goforward.10")
+                    .font(.system(size: 30, weight: .regular))
+            }
+            .accessibilityLabel("Maju 10 detik")
+        }
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+    }
+
+    private var timelineControls: some View {
+        HStack(spacing: 10) {
+            Text(formatTime(isScrubbing ? scrubberValue : viewModel.currentTime))
+                .frame(minWidth: 38, alignment: .leading)
+            Slider(
+                value: Binding(
+                    get: { isScrubbing ? scrubberValue : viewModel.currentTime },
+                    set: { scrubberValue = $0 }),
+                in: 0...max(viewModel.duration, 1),
+                onEditingChanged: { editing in
+                    if editing {
+                        scrubberValue = viewModel.currentTime
+                        isScrubbing = true
+                    } else {
+                        viewModel.seek(to: scrubberValue)
+                        isScrubbing = false
+                    }
+                })
+                .tint(.white)
+                .disabled(viewModel.duration <= 0)
+            Text("-\(formatTime(max(0, viewModel.duration - viewModel.currentTime)))")
+                .frame(minWidth: 42, alignment: .trailing)
+        }
+        .font(.system(size: 12, weight: .medium, design: .rounded))
+        .foregroundStyle(.white)
+    }
 
     private var topBar: some View {
         HStack {
@@ -728,18 +918,29 @@ struct PlayerView: View {
                         Button("\(speed, specifier: "%.2g")×") { viewModel.setSpeed(speed) }
                     }
                 }
-                Section("Ukuran video") {
-                    Button {
-                        aspectFill = false
-                    } label: {
-                        Label("Fit — seluruh gambar",
-                              systemImage: aspectFill ? "rectangle" : "checkmark")
+                Section("Subtitle") {
+                    ForEach(PlayerViewModel.SubtitleChoice.allCases, id: \.self) { choice in
+                        Button {
+                            Task { await viewModel.selectSubtitle(choice) }
+                        } label: {
+                            HStack {
+                                Text(choice.title)
+                                Spacer()
+                                if viewModel.subtitleChoice == choice {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
                     }
-                    Button {
-                        aspectFill = true
-                    } label: {
-                        Label("Isi layar — potong sisi",
-                              systemImage: aspectFill ? "checkmark" : "rectangle")
+                }
+                Section("Ukuran video") {
+                    ForEach(VideoScalingMode.allCases, id: \.self) { mode in
+                        Button {
+                            videoScalingModeRaw = mode.rawValue
+                        } label: {
+                            Label(mode.title,
+                                  systemImage: videoScalingMode == mode ? "checkmark" : "circle")
+                        }
                     }
                 }
                 Section("Episode") {
@@ -761,7 +962,7 @@ struct PlayerView: View {
 
     private func videoStageSize(in container: CGSize) -> CGSize {
         guard container.width > 0, container.height > 0 else { return container }
-        guard !aspectFill else { return container }
+        guard videoScalingMode == .fit else { return container }
 
         let size = viewModel.videoSize
         let ratio = size.width > 0 && size.height > 0
@@ -771,6 +972,40 @@ struct PlayerView: View {
             return CGSize(width: container.height * ratio, height: container.height)
         }
         return CGSize(width: container.width, height: container.width / ratio)
+    }
+
+    private func migrateVideoScalingMode() {
+        guard !didMigrateVideoScalingMode else { return }
+        if UserDefaults.standard.bool(forKey: "player_video_aspect_fill") {
+            videoScalingModeRaw = VideoScalingMode.fill.rawValue
+        }
+        didMigrateVideoScalingMode = true
+    }
+
+    private func toggleControls() {
+        if controlsVisible {
+            hideControlsTask?.cancel()
+            withAnimation(.easeInOut(duration: 0.2)) {
+                controlsVisible = false
+            }
+        } else {
+            revealControlsAndScheduleHide()
+        }
+    }
+
+    private func revealControlsAndScheduleHide() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            controlsVisible = true
+        }
+        hideControlsTask?.cancel()
+        guard viewModel.isPlaying else { return }
+        hideControlsTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, viewModel.isPlaying else { return }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                controlsVisible = false
+            }
+        }
     }
 
     private func formatTime(_ seconds: Double) -> String {

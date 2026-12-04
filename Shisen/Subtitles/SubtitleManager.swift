@@ -65,7 +65,7 @@ final class SubtitleManager: ObservableObject {
     ///  3. Smart-merge external over builtin (offset estimation + snapping).
     ///  4. Translate unmatched builtin gaps (signs/OP/ED) via Google Translate.
     func loadFromTracks(_ tracks: [SubtitleTrack], title: String, episode: Int,
-                        isMovie: Bool = false) async {
+                        isMovie: Bool = false, preferGemini: Bool = false) async {
         loadId += 1
         let myLoadId = loadId
         isLoading = true
@@ -89,20 +89,23 @@ final class SubtitleManager: ObservableObject {
         guard myLoadId == loadId else { return }
 
         // If the builtin track is already Indonesian, use it directly.
-        if let idTrack = tracks.first(where: { $0.language == "id" }),
-           let text = try? await ShisenHTTPClient.getString(idTrack.url, referer: idTrack.referer) {
-            let idCues = SubtitleParser.parse(text)
-            if !idCues.isEmpty {
-                cues = idCues
-                activeLanguage = "id"
-                activeEngine = .builtin
-                activeLabel = idTrack.label
-                return
+        if !preferGemini {
+            if let idTrack = tracks.first(where: { $0.language == "id" }),
+               let text = try? await ShisenHTTPClient.getString(idTrack.url, referer: idTrack.referer) {
+                let idCues = SubtitleParser.parse(text)
+                if !idCues.isEmpty {
+                    cues = idCues
+                    activeLanguage = "id"
+                    activeEngine = .builtin
+                    activeLabel = idTrack.label
+                    return
+                }
             }
         }
 
-        if settings.geminiTranslationEnabled,
-           settings.defaultSubtitleLang == AppSettings.subLangID {
+        if preferGemini
+            || (settings.geminiTranslationEnabled
+                && settings.defaultSubtitleLang == AppSettings.subLangID) {
             if englishCues.isEmpty {
                 translationError = "Subtitle berbahasa Inggris tidak tersedia untuk diterjemahkan."
             } else {

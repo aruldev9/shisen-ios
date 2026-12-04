@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Settings. Mirrors SettingsActivity + AppSettings:
 /// theme picker (5 themes), default subtitle language, auto-skip OP/ED,
-/// playback speed, subtitle font size, safe mode, haptics, and about.
+/// playback speed, subtitle font size and position, safe mode, haptics, and about.
 ///
 /// NOTE: each Section lives in its own computed property. Keeping the whole
 /// Form in one `body` expression made the Swift compiler time out on
@@ -84,6 +84,17 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Slider(value: $settings.subtitleFontSize, in: 14...25, step: 1)
+            HStack {
+                Text("Posisi subtitle")
+                Spacer()
+                Text("\(Int(settings.subtitleVerticalPosition * 100))%")
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: $settings.subtitleVerticalPosition, in: 0.55...0.9, step: 0.01)
+                .accessibilityLabel("Posisi subtitle")
+            Text("Posisi dihitung dari atas gambar video.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             // Delay subtitle (Android: subtitle offset picker).
             // Nilai ini sebelumnya tersimpan tapi tidak ada UI-nya dan
             // tidak pernah dipakai player — sekarang keduanya diperbaiki.
@@ -110,7 +121,7 @@ struct SettingsView: View {
     private var aiSubtitleSection: some View {
         Section("AI Subtitle (Gemini)") {
             Toggle("Terjemahkan subtitle dengan Gemini", isOn: $settings.geminiTranslationEnabled)
-            Text("Saat aktif dan bahasa default diatur ke Indonesia, subtitle Inggris akan diterjemahkan otomatis jika subtitle Indonesia bawaan tidak tersedia. Teks subtitle dikirim ke Google Gemini.")
+            Text("Aktifkan Gemini, lalu pilih Gemini AI dari menu subtitle di player untuk menerjemahkan track Inggris. Jika gagal, subtitle lain yang tersedia akan dipakai.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if settings.geminiTranslationEnabled && !hasGeminiAPIKey {

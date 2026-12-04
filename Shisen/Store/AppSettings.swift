@@ -32,6 +32,9 @@ final class AppSettings: ObservableObject {
     @Published var subtitleFontSize: Double {
         didSet { defaults.set(subtitleFontSize, forKey: Self.keySubtitleFontSize) }
     }
+    @Published var subtitleVerticalPosition: Double {
+        didSet { defaults.set(subtitleVerticalPosition, forKey: Self.keySubtitleVerticalPosition) }
+    }
     /// Subtitle timing offset in milliseconds.
     @Published var subtitleOffsetMs: Int64 {
         didSet { defaults.set(subtitleOffsetMs, forKey: Self.keySubtitleOffset) }
@@ -56,6 +59,7 @@ final class AppSettings: ObservableObject {
     static let keyAutoSkip = "player_autoskip_enabled"
     static let keyPlaybackSpeed = "player_playback_speed"
     static let keySubtitleFontSize = "subtitle_font_size"
+    static let keySubtitleVerticalPosition = "subtitle_vertical_position"
     static let keySubtitleOffset = "subtitle_offset_ms"
     static let keySubtitleBackground = "subtitle_background_enabled"
     static let keyGeminiTranslationEnabled = "gemini_subtitle_translation_enabled"
@@ -83,6 +87,8 @@ final class AppSettings: ObservableObject {
         autoSkipEnabled = defaults.object(forKey: Self.keyAutoSkip) as? Bool ?? true
         playbackSpeed = defaults.object(forKey: Self.keyPlaybackSpeed) as? Double ?? 1.0
         subtitleFontSize = defaults.object(forKey: Self.keySubtitleFontSize) as? Double ?? 18.0
+        let savedSubtitlePosition = defaults.object(forKey: Self.keySubtitleVerticalPosition) as? Double ?? 0.72
+        subtitleVerticalPosition = min(max(savedSubtitlePosition, 0.55), 0.9)
         subtitleOffsetMs = defaults.object(forKey: Self.keySubtitleOffset) as? Int64 ?? 0
         subtitleBackgroundEnabled = defaults.object(forKey: Self.keySubtitleBackground) as? Bool ?? true
         geminiTranslationEnabled = defaults.object(forKey: Self.keyGeminiTranslationEnabled) as? Bool ?? false
