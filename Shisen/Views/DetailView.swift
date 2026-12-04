@@ -224,74 +224,58 @@ struct DetailView: View {
                     .padding(.horizontal, 16)
                 }
             }
-            ForEach(displayedEpisodes) { episode in
-                episodeRow(episode)
+            // Grid 3 kolom seperti Android (DetailActivity): kotak
+            // bernomor, yang sudah ditonton berbingkai hijau + label
+            // "DITONTON". Judul asli episode (bila ada) tampil kecil
+            // di bawah nomor.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3),
+                      spacing: 12) {
+                ForEach(displayedEpisodes) { episode in
+                    episodeGridCell(episode)
+                }
             }
+            .padding(.horizontal, 16)
         }
     }
 
-    private func episodeRow(_ episode: Episode) -> some View {
+    private func episodeGridCell(_ episode: Episode) -> some View {
         let watched = store.isEpisodeWatched(slug: anime.slug, episode: episode.number)
         let progress = store.episodeProgress(slug: anime.slug, episode: episode.number)
+        let hasRealTitle = episode.title != "Episode \(episode.number)"
         return Button {
             if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
                 playerEpisodeIndex = idx
                 showPlayer = true
             }
         } label: {
-            HStack(spacing: 12) {
-                // Thumbnail poster per episode (poster anime — HiAnime
-                // tidak menyediakan thumbnail per episode).
-                AsyncImage(url: URL(string: anime.poster)) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFill()
-                    default: RoundedRectangle(cornerRadius: 6).fill(themeManager.current.surface)
-                    }
-                }
-                .frame(width: 56, height: 80)
-                .clipped()
-                .cornerRadius(6)
-                .overlay(alignment: .center) {
-                    ZStack {
-                        Circle()
-                            .fill(.black.opacity(0.55))
-                            .frame(width: 28, height: 28)
-                        if watched {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white)
-                        } else {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    // Judul asli episode bila ada ("Let You Down"),
-                    // kalau tidak ada tampilkan "Episode N".
+            VStack(spacing: 2) {
+                Text(watched ? "DITONTON" : " ")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(themeManager.current.accent)
+                Text("\(episode.number)")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.primary)
+                if hasRealTitle {
                     Text(episode.title)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                    if episode.title != "Episode \(episode.number)" {
-                        Text("Episode \(episode.number)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    if let progress, progress.durationMs > 0 {
-                        ProgressView(value: Double(progress.progressMs),
-                                     total: Double(progress.durationMs))
-                            .tint(themeManager.current.accent)
-                    }
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                if let progress, progress.durationMs > 0, !watched {
+                    ProgressView(value: Double(progress.progressMs),
+                                 total: Double(progress.durationMs))
+                        .tint(themeManager.current.accent)
+                }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 76)
+            .background(themeManager.current.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(watched ? themeManager.current.accent : .white.opacity(0.25),
+                            lineWidth: watched ? 2 : 1)
+            )
+            .cornerRadius(8)
         }
         .buttonStyle(.plain)
     }
