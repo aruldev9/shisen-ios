@@ -34,9 +34,28 @@ Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditul
 |---|
 | <img src="docs/screenshots/07-pengaturan.jpg" width="250"> |
 
+### macOS (Desktop)
+
+| Beranda | Beranda (baris) |
+|---|---|
+| <img src="docs/screenshots/mac-01-beranda.jpg" width="430"> | <img src="docs/screenshots/mac-02-beranda-baris.jpg" width="430"> |
+
+| Pencarian | Jadwal |
+|---|---|
+| <img src="docs/screenshots/mac-03-pencarian.jpg" width="430"> | <img src="docs/screenshots/mac-04-jadwal.jpg" width="430"> |
+
+| Katalog | Riwayat |
+|---|---|
+| <img src="docs/screenshots/mac-05-katalog.jpg" width="430"> | <img src="docs/screenshots/mac-06-riwayat.jpg" width="430"> |
+
+| Pengaturan |
+|---|
+| <img src="docs/screenshots/mac-07-pengaturan.jpg" width="430"> |
+
 ## Syarat
 
 - iPhone iOS 17 ke atas
+- Mac macOS 14 ke atas (Apple Silicon & Intel, Universal)
 - Apple ID (gratis bisa, sertifikat berlaku 7 hari)
 - Mac dengan Xcode 16+ (kalau mau build sendiri)
 
