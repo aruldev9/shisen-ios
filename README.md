@@ -2,6 +2,20 @@
 
 Port iOS dari Shisen v1.2.5-beta.3 (aplikasi streaming anime Android). Ditulis ulang di SwiftUI. Dibuat oleh teman pengembang asli Shisen. Lisensi GPL-3.0.
 
+## Tampilan
+
+| Beranda | Detail | Episode |
+|---|---|---|
+| <img src="docs/screenshots/01-beranda.jpg" width="250"> | <img src="docs/screenshots/02-detail.jpg" width="250"> | <img src="docs/screenshots/03-episode.jpg" width="250"> |
+
+| Jadwal | Katalog | Riwayat |
+|---|---|---|
+| <img src="docs/screenshots/04-jadwal.jpg" width="250"> | <img src="docs/screenshots/05-katalog.jpg" width="250"> | <img src="docs/screenshots/06-riwayat.jpg" width="250"> |
+
+| Pengaturan |
+|---|
+| <img src="docs/screenshots/07-pengaturan.jpg" width="250"> |
+
 ## Syarat
 
 - iPhone iOS 17 ke atas
