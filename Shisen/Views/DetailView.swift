@@ -98,7 +98,7 @@ struct DetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     store.toggleBookmark(anime)
-                    isBookmarked = store.isBookmarked(slug: anime.slug)
+                    isBookmarked = store.isBookmarked(slug: anime.storageKey)
                 } label: {
                     Image(systemName: isBookmarked ? "heart.fill" : "heart")
                         .foregroundStyle(isBookmarked ? themeManager.current.accent : .primary)
@@ -120,7 +120,7 @@ struct DetailView: View {
             await loadDisplayedEpisodeRatings()
         }
         .onAppear {
-            isBookmarked = store.isBookmarked(slug: anime.slug)
+            isBookmarked = store.isBookmarked(slug: anime.storageKey)
             refreshOMDbKeyStatus()
         }
         .navigationDestination(item: $selectedRelation) { anime in
@@ -360,8 +360,8 @@ struct DetailView: View {
     }
 
     private func episodeListRow(_ episode: Episode) -> some View {
-        let watched = store.isEpisodeWatched(slug: anime.slug, episode: episode.number)
-        let progress = store.episodeProgress(slug: anime.slug, episode: episode.number)
+        let watched = store.isEpisodeWatched(slug: anime.storageKey, episode: episode.number)
+        let progress = store.episodeProgress(slug: anime.storageKey, episode: episode.number)
         let originalTitle = episode.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackTitle = originalTitle.isEmpty ? "Episode \(episode.number)" : originalTitle
         let title = translatedEpisodeTitles[episode.id] ?? fallbackTitle
