@@ -45,11 +45,11 @@ struct ScheduleView: View {
                                         .font(.system(size: 13, weight: .semibold))
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
-                                        .background(selectedDay == idx
-                                                    ? themeManager.current.accent
-                                                    : themeManager.current.surface)
-                                        .foregroundStyle(selectedDay == idx ? .white : .primary)
-                                        .cornerRadius(16)
+                                        .foregroundStyle(.white)
+                                        .liquidGlassCapsule(
+                                            tint: selectedDay == idx ? themeManager.current.accent : nil,
+                                            borderOpacity: selectedDay == idx ? 0.45 : 0.22
+                                        )
                                     #endif
                                 }
                                 .buttonStyle(.plain)
@@ -84,11 +84,11 @@ struct ScheduleView: View {
                     } else {
                         #if targetEnvironment(macCatalyst)
                         ScrollView {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 20)],
-                                      spacing: 20) {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18), count: 3),
+                                      spacing: 18) {
                                 ForEach(entries) { entry in
                                     Button { selectedAnime = entry.anime } label: {
-                                        HStack(spacing: 16) {
+                                        HStack(alignment: .top, spacing: 16) {
                                             AsyncImage(url: URL(string: entry.anime.poster)) { phase in
                                                 switch phase {
                                                 case .success(let image): image.resizable().scaledToFill()
@@ -97,26 +97,64 @@ struct ScheduleView: View {
                                                         .fill(themeManager.current.background)
                                                 }
                                             }
-                                            .frame(width: 88, height: 126)
+                                            .frame(width: 96, height: 138)
                                             .clipped()
                                             .cornerRadius(10)
 
                                             VStack(alignment: .leading, spacing: 6) {
                                                 Text(entry.anime.displayTitle)
-                                                    .font(.system(size: 18, weight: .bold))
+                                                    .font(.system(size: 17, weight: .bold))
                                                     .lineLimit(2)
                                                     .multilineTextAlignment(.leading)
                                                     .foregroundStyle(.primary)
-                                                Text("Episode \(entry.episode)")
-                                                    .font(.system(size: 15, weight: .semibold))
-                                                    .foregroundStyle(themeManager.current.accent)
-                                                Text(entry.airingTime)
-                                                    .font(.system(size: 14))
-                                                    .foregroundStyle(.secondary)
+
+                                                HStack(spacing: 8) {
+                                                    Text("Episode \(entry.episode)")
+                                                        .font(.system(size: 13, weight: .bold))
+                                                        .foregroundStyle(themeManager.current.accent)
+                                                    Text("• \(entry.airingTime)")
+                                                        .font(.system(size: 13, weight: .medium))
+                                                        .foregroundStyle(.secondary)
+                                                }
+
+                                                HStack(spacing: 8) {
+                                                    if entry.anime.score > 0 {
+                                                        Label(String(format: "%.1f", entry.anime.scoreOutOfTen),
+                                                              systemImage: "star.fill")
+                                                            .font(.system(size: 12, weight: .bold))
+                                                            .foregroundStyle(.yellow)
+                                                    }
+                                                    if !entry.anime.format.isEmpty {
+                                                        Text(entry.anime.format)
+                                                            .font(.system(size: 11, weight: .semibold))
+                                                            .foregroundStyle(.secondary)
+                                                    }
+                                                    if entry.anime.year > 0 {
+                                                        Text(String(entry.anime.year))
+                                                            .font(.system(size: 12))
+                                                            .foregroundStyle(.secondary)
+                                                    }
+                                                }
+
+                                                if !entry.anime.genres.isEmpty {
+                                                    Text(entry.anime.genres.prefix(3).joined(separator: " • "))
+                                                        .font(.system(size: 12))
+                                                        .foregroundStyle(.secondary)
+                                                        .lineLimit(1)
+                                                }
+
+                                                if !entry.anime.synopsis.isEmpty {
+                                                    Text(HTMLHelper.cleanSynopsis(entry.anime.synopsis))
+                                                        .font(.system(size: 12))
+                                                        .foregroundStyle(.secondary.opacity(0.85))
+                                                        .lineLimit(2)
+                                                        .multilineTextAlignment(.leading)
+                                                }
                                             }
                                             Spacer(minLength: 0)
                                         }
                                         .padding(14)
+                                        .frame(maxWidth: .infinity, minHeight: 166, alignment: .topLeading)
                                         .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 14))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 14)

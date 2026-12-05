@@ -143,8 +143,12 @@ struct DetailView: View {
             }
         }
         .onAppear {
+            NotificationCenter.default.post(name: .iosDetailOpened, object: nil)
             isBookmarked = store.isBookmarked(slug: anime.storageKey)
             refreshOMDbKeyStatus()
+        }
+        .onDisappear {
+            NotificationCenter.default.post(name: .iosDetailClosed, object: nil)
         }
         #endif
         .task { await loadAll() }
@@ -469,6 +473,31 @@ struct DetailView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(themeManager.current.accent)
             }
+            if !episodes.isEmpty {
+                Button {
+                    let resumeEp = max(1, anime.lastPlayedEp)
+                    let idx = episodes.firstIndex(where: { $0.number == resumeEp }) ?? 0
+                    let playerEpisodes = episodes.map { ep in
+                        var copy = ep
+                        if let translated = translatedEpisodeTitles[ep.id],
+                           !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            copy.title = translated
+                        }
+                        return copy
+                    }
+                    playerSelection = PlayerSelection(episodes: playerEpisodes, startIndex: idx)
+                } label: {
+                    Label(anime.lastPlayedEp > 0 ? "Lanjutkan Ep \(anime.lastPlayedEp)" : "Putar Episode 1",
+                          systemImage: "play.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .liquidGlassCapsule(tint: themeManager.current.accent, borderOpacity: 0.45)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -478,10 +507,9 @@ struct DetailView: View {
     private func metaChip(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(themeManager.current.surface)
-            .cornerRadius(6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .liquidGlassCapsule(borderOpacity: 0.22)
     }
 
     private var genreChips: some View {
@@ -489,11 +517,10 @@ struct DetailView: View {
             HStack(spacing: 8) {
                 ForEach(anime.genres, id: \.self) { genre in
                     Text(genre)
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 10)
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(themeManager.current.surface)
-                        .cornerRadius(14)
+                        .liquidGlassCapsule(borderOpacity: 0.22)
                 }
             }
             .padding(.horizontal, horizontalPad)

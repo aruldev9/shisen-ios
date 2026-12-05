@@ -27,27 +27,12 @@ struct ContentView: View {
             .environmentObject(store)
             .onAppear(perform: applyMacWindowSize)
         #else
-        tabView
+        IOSLiquidGlassShell()
+            .tint(themeManager.current.accent)
+            .environmentObject(themeManager)
+            .environmentObject(settings)
+            .environmentObject(store)
         #endif
-    }
-
-    private var tabView: some View {
-        TabView {
-            HomeView()
-                .tabItem { Label("Beranda", systemImage: "house.fill") }
-            ScheduleView()
-                .tabItem { Label("Jadwal", systemImage: "calendar") }
-            CatalogView()
-                .tabItem { Label("Katalog", systemImage: "square.grid.2x2.fill") }
-            HistoryView()
-                .tabItem { Label("Riwayat", systemImage: "clock.fill") }
-            SettingsView()
-                .tabItem { Label("Pengaturan", systemImage: "gearshape.fill") }
-        }
-        .tint(themeManager.current.accent)
-        .environmentObject(themeManager)
-        .environmentObject(settings)
-        .environmentObject(store)
     }
 
     #if targetEnvironment(macCatalyst)
@@ -102,24 +87,35 @@ private struct MacRootShell: View {
         ZStack(alignment: .top) {
             themeManager.current.background.ignoresSafeArea()
 
-            Group {
-                switch selectedTab {
-                case .home:
-                    MacHomeView(onOpenSearch: { selectedTab = .search },
-                                onOpenFavorites: { selectedTab = .favorites })
-                case .search:
-                    NavigationStack { SearchView() }
-                case .schedule:
-                    ScheduleView()
-                case .catalog:
-                    CatalogView()
-                case .favorites:
-                    FavoritesView()
-                case .history:
-                    HistoryView()
-                case .settings:
-                    SettingsView()
-                }
+            ZStack {
+                MacHomeView(onOpenSearch: { selectedTab = .search },
+                            onOpenFavorites: { selectedTab = .favorites })
+                    .opacity(selectedTab == .home ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .home)
+
+                NavigationStack { SearchView() }
+                    .opacity(selectedTab == .search ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .search)
+
+                ScheduleView()
+                    .opacity(selectedTab == .schedule ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .schedule)
+
+                CatalogView()
+                    .opacity(selectedTab == .catalog ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .catalog)
+
+                FavoritesView()
+                    .opacity(selectedTab == .favorites ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .favorites)
+
+                HistoryView()
+                    .opacity(selectedTab == .history ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .history)
+
+                SettingsView()
+                    .opacity(selectedTab == .settings ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .settings)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -180,5 +176,119 @@ private struct MacRootShell: View {
 extension Notification.Name {
     static let macDetailOpened = Notification.Name("shisen.macDetailOpened")
     static let macDetailClosed = Notification.Name("shisen.macDetailClosed")
+}
+#endif
+
+#if !targetEnvironment(macCatalyst)
+private enum IOSTab: String, CaseIterable, Identifiable {
+    case home = "Beranda"
+    case schedule = "Jadwal"
+    case catalog = "Katalog"
+    case history = "Riwayat"
+    case settings = "Pengaturan"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .home: return "house.fill"
+        case .schedule: return "calendar"
+        case .catalog: return "square.grid.2x2.fill"
+        case .history: return "clock.fill"
+        case .settings: return "gearshape.fill"
+        }
+    }
+}
+
+/// Navigasi utama iOS dengan floating Liquid Glass capsule navbar di bawah layar.
+private struct IOSLiquidGlassShell: View {
+    @EnvironmentObject private var themeManager: ThemeManager
+    @State private var selectedTab: IOSTab = .home
+    @State private var detailDepth = 0
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            TabView(selection: $selectedTab) {
+                HomeView()
+                    .tag(IOSTab.home)
+                    .toolbar(.hidden, for: .tabBar)
+                ScheduleView()
+                    .tag(IOSTab.schedule)
+                    .toolbar(.hidden, for: .tabBar)
+                CatalogView()
+                    .tag(IOSTab.catalog)
+                    .toolbar(.hidden, for: .tabBar)
+                HistoryView()
+                    .tag(IOSTab.history)
+                    .toolbar(.hidden, for: .tabBar)
+                SettingsView()
+                    .tag(IOSTab.settings)
+                    .toolbar(.hidden, for: .tabBar)
+            }
+            .safeAreaInset(edge: .bottom) {
+                if detailDepth == 0 {
+                    Color.clear.frame(height: 68)
+                }
+            }
+
+            if detailDepth == 0 {
+                floatingLiquidGlassBar
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .iosDetailOpened)) { _ in
+            withAnimation(.easeInOut(duration: 0.2)) { detailDepth += 1 }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .iosDetailClosed)) { _ in
+            withAnimation(.easeInOut(duration: 0.2)) { detailDepth = max(0, detailDepth - 1) }
+        }
+    }
+
+    private var floatingLiquidGlassBar: some View {
+        HStack(spacing: 4) {
+            ForEach(IOSTab.allCases) { tab in
+                let isSelected = selectedTab == tab
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                        selectedTab = tab
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: tab.icon)
+                            .font(.system(size: 16, weight: .semibold))
+                        if isSelected {
+                            Text(tab.rawValue)
+                                .font(.system(size: 12, weight: .bold))
+                                .lineLimit(1)
+                        }
+                    }
+                    .foregroundStyle(isSelected ? .white : .white.opacity(0.74))
+                    .padding(.horizontal, isSelected ? 14 : 12)
+                    .padding(.vertical, 11)
+                    .background {
+                        if isSelected {
+                            Capsule()
+                                .fill(themeManager.current.accent.opacity(0.35))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(.white.opacity(0.35), lineWidth: 1)
+                                )
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(5)
+        .liquidGlassCapsule(borderOpacity: 0.38)
+    }
+}
+
+extension Notification.Name {
+    static let iosDetailOpened = Notification.Name("shisen.iosDetailOpened")
+    static let iosDetailClosed = Notification.Name("shisen.iosDetailClosed")
 }
 #endif

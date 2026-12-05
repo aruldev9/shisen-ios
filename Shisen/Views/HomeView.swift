@@ -28,6 +28,9 @@ struct HomeView: View {
                 themeManager.current.background.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
+                        if let featured = trending.first ?? nowAiring.first {
+                            iosHeroCard(anime: featured)
+                        }
                         if let errorMessage {
                             Label(errorMessage, systemImage: "exclamationmark.triangle")
                                 .font(.footnote)
@@ -67,12 +70,22 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSearch = true } label: {
                         Image(systemName: "magnifyingglass")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .liquidGlassCircle()
                     }
+                    .buttonStyle(.plain)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showFavorites = true } label: {
-                        Image(systemName: "heart")
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .liquidGlassCircle()
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .navigationDestination(item: $selectedAnime) { anime in
@@ -87,6 +100,92 @@ struct HomeView: View {
     private var seasonSubtitle: String {
         let pair = AniListClient.currentSeasonPair()
         return "\(pair.season.capitalized) \(pair.year)"
+    }
+
+    private func iosHeroCard(anime: Anime) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .frame(height: 250)
+                .overlay {
+                    AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: Rectangle().fill(themeManager.current.surface)
+                        }
+                    }
+                }
+                .clipped()
+                .cornerRadius(22)
+
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.15),
+                    .init(color: .black.opacity(0.88), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 250)
+            .cornerRadius(22)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(anime.displayTitle)
+                    .font(.system(size: 21, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+
+                HStack(spacing: 8) {
+                    if anime.score > 0 {
+                        Label(String(format: "%.1f", anime.scoreOutOfTen), systemImage: "star.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.yellow)
+                    }
+                    if anime.year > 0 {
+                        Text(String(anime.year))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    if !anime.format.isEmpty {
+                        Text(anime.format)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .liquidGlassCapsule()
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button { selectedAnime = anime } label: {
+                        Label("Putar", systemImage: "play.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .liquidGlassCapsule(tint: themeManager.current.accent, borderOpacity: 0.45)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button { selectedAnime = anime } label: {
+                        Label("Detail", systemImage: "info.circle")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .liquidGlassCapsule()
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+            }
+            .padding(18)
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.2), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+        .padding(.horizontal, 16)
     }
 
     private var continueWatchingSection: some View {
@@ -259,6 +358,92 @@ struct MacHomeView: View {
     private var seasonSubtitle: String {
         let pair = AniListClient.currentSeasonPair()
         return "\(pair.season.capitalized) \(pair.year)"
+    }
+
+    private func iosHeroCard(anime: Anime) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .frame(height: 250)
+                .overlay {
+                    AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: Rectangle().fill(themeManager.current.surface)
+                        }
+                    }
+                }
+                .clipped()
+                .cornerRadius(22)
+
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.15),
+                    .init(color: .black.opacity(0.88), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 250)
+            .cornerRadius(22)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(anime.displayTitle)
+                    .font(.system(size: 21, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+
+                HStack(spacing: 8) {
+                    if anime.score > 0 {
+                        Label(String(format: "%.1f", anime.scoreOutOfTen), systemImage: "star.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.yellow)
+                    }
+                    if anime.year > 0 {
+                        Text(String(anime.year))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    if !anime.format.isEmpty {
+                        Text(anime.format)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .liquidGlassCapsule()
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button { selectedAnime = anime } label: {
+                        Label("Putar", systemImage: "play.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .liquidGlassCapsule(tint: themeManager.current.accent, borderOpacity: 0.45)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button { selectedAnime = anime } label: {
+                        Label("Detail", systemImage: "info.circle")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                            .liquidGlassCapsule()
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+            }
+            .padding(18)
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.2), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+        .padding(.horizontal, 16)
     }
 
     // MARK: - Hero banner ala Nuvio

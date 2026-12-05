@@ -172,10 +172,10 @@ struct CatalogView: View {
             #else
             Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
                 .font(.system(size: 12, weight: .semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(themeManager.current.surface)
-                .cornerRadius(14)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .liquidGlassCapsule(borderOpacity: 0.24)
             #endif
         }
     }

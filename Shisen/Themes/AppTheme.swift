@@ -87,3 +87,98 @@ extension Color {
         self.init(.sRGB, red: r, green: g, blue: b, opacity: a)
     }
 }
+
+// MARK: - Liquid Glass View Modifiers (iOS 17+ compatible)
+
+extension View {
+    /// Efek kapsul Liquid Glass: material kaca bening + kilau tepi gradasi
+    /// putih + bayangan halus (kompatibel iOS 17+ tanpa butuh iOS 26 SDK).
+    func liquidGlassCapsule(tint: Color? = nil, borderOpacity: Double = 0.32) -> some View {
+        self
+            .background {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        if let tint {
+                            Capsule().fill(tint.opacity(0.22))
+                        }
+                    }
+            }
+            .overlay {
+                Capsule()
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(borderOpacity),
+                                .white.opacity(borderOpacity * 0.28),
+                                .white.opacity(borderOpacity * 0.58)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
+    }
+
+    /// Efek lingkaran Liquid Glass untuk tombol ikon (Play, Back, PiP, dll).
+    func liquidGlassCircle(tint: Color? = nil, borderOpacity: Double = 0.32) -> some View {
+        self
+            .background {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        if let tint {
+                            Circle().fill(tint.opacity(0.24))
+                        }
+                    }
+            }
+            .overlay {
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(borderOpacity),
+                                .white.opacity(borderOpacity * 0.25),
+                                .white.opacity(borderOpacity * 0.55)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+    }
+
+    /// Efek kartu Liquid Glass dengan sudut membulat.
+    func liquidGlassCard(cornerRadius: CGFloat = 16, tint: Color? = nil) -> some View {
+        self
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        if let tint {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(tint.opacity(0.16))
+                        }
+                    }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(0.28),
+                                .white.opacity(0.08),
+                                .white.opacity(0.18)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            }
+    }
+}

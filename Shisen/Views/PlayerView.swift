@@ -1149,6 +1149,8 @@ struct PlayerView: View {
             VStack(spacing: 0) {
                 macTopBar
                 Spacer(minLength: 0)
+                macCenterControls
+                Spacer(minLength: 0)
                 macBottomDock
             }
             .padding(.horizontal, 36)
@@ -1213,6 +1215,20 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Kunci kontrol video")
 
+            Button {
+                UIApplication.shared.sendAction(NSSelectorFromString("toggleFullScreen:"), to: nil, from: nil, for: nil)
+            } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f", modifiers: [])
+            .accessibilityLabel("Layar penuh")
+
             Button { closePlayer() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .bold))
@@ -1224,6 +1240,46 @@ struct PlayerView: View {
             .buttonStyle(.plain)
             .keyboardShortcut(.escape, modifiers: [])
             .accessibilityLabel("Tutup player")
+        }
+    }
+
+    private var macCenterControls: some View {
+        HStack(spacing: 48) {
+            Button { viewModel.seekBy(-10) } label: {
+                Image(systemName: "gobackward.10")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(.black.opacity(0.45), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.leftArrow, modifiers: [])
+            .accessibilityLabel("Mundur 10 detik")
+
+            Button { viewModel.togglePlayPause() } label: {
+                Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 72, height: 72)
+                    .background(.white, in: Circle())
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.space, modifiers: [])
+            .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
+
+            Button { viewModel.seekBy(10) } label: {
+                Image(systemName: "goforward.10")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
+                    .background(.black.opacity(0.45), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.rightArrow, modifiers: [])
+            .accessibilityLabel("Maju 10 detik")
         }
     }
 
@@ -1263,43 +1319,8 @@ struct PlayerView: View {
                 .tint(.white)
                 .disabled(viewModel.duration <= 0)
 
-            // Bar kontrol bawah: kiri (play, seek, menu), kanan (volume + waktu)
+            // Bar kontrol bawah: kiri (menu pengaturan player), kanan (volume + waktu)
             HStack(spacing: 12) {
-                Button { viewModel.togglePlayPause() } label: {
-                    Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.black)
-                        .frame(width: 44, height: 44)
-                        .background(.white, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.space, modifiers: [])
-                .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
-
-                Button { viewModel.seekBy(-10) } label: {
-                    Image(systemName: "gobackward.10")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(.black.opacity(0.45), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.leftArrow, modifiers: [])
-                .accessibilityLabel("Mundur 10 detik")
-
-                Button { viewModel.seekBy(10) } label: {
-                    Image(systemName: "goforward.10")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(.black.opacity(0.45), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.rightArrow, modifiers: [])
-                .accessibilityLabel("Maju 10 detik")
-
                 macActionCircleButton(icon: "aspectratio", label: "Ukuran video") {
                     showMacScalingPopover = true
                 }
@@ -1543,7 +1564,7 @@ struct PlayerView: View {
                 Image(systemName: "gobackward.10")
                     .font(.system(size: 23, weight: .medium))
                     .frame(width: 54, height: 54)
-                    .background(.black.opacity(0.35), in: Circle())
+                    .liquidGlassCircle()
             }
             .accessibilityLabel("Mundur 10 detik")
 
@@ -1551,8 +1572,7 @@ struct PlayerView: View {
                 Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 26, weight: .semibold))
                     .frame(width: 64, height: 64)
-                    .background(.white.opacity(0.2), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.28), lineWidth: 1))
+                    .liquidGlassCircle(borderOpacity: 0.42)
             }
             .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
 
@@ -1560,7 +1580,7 @@ struct PlayerView: View {
                 Image(systemName: "goforward.10")
                     .font(.system(size: 23, weight: .medium))
                     .frame(width: 54, height: 54)
-                    .background(.black.opacity(0.35), in: Circle())
+                    .liquidGlassCircle()
             }
             .accessibilityLabel("Maju 10 detik")
         }
@@ -1593,9 +1613,9 @@ struct PlayerView: View {
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
         .foregroundStyle(.white)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.black.opacity(0.32), in: Capsule())
+        .liquidGlassCapsule(borderOpacity: 0.28)
     }
 
     private var topBar: some View {
@@ -1605,7 +1625,7 @@ struct PlayerView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .background(.black.opacity(0.52), in: Circle())
+                    .liquidGlassCircle()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Tutup player")
@@ -1633,7 +1653,7 @@ struct PlayerView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .background(.black.opacity(0.52), in: Circle())
+                    .liquidGlassCircle()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Kunci kontrol video")
@@ -1646,7 +1666,7 @@ struct PlayerView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white.opacity(pictureInPictureController.isPossible ? 1 : 0.45))
                         .frame(width: 42, height: 42)
-                        .background(.black.opacity(0.52), in: Circle())
+                        .liquidGlassCircle()
                 }
                 .buttonStyle(.plain)
                 .disabled(!pictureInPictureController.isPossible)
@@ -1684,7 +1704,7 @@ struct PlayerView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .frame(height: 42)
-            .background(.black.opacity(0.52), in: Capsule())
+            .liquidGlassCapsule()
         }
         .accessibilityLabel("Ukuran video: \(videoScalingMode.shortTitle)")
     }
@@ -1704,7 +1724,7 @@ struct PlayerView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 9)
                 .frame(height: 42)
-                .background(.black.opacity(0.52), in: Capsule())
+                .liquidGlassCapsule()
         }
         .accessibilityLabel("Pilih sumber video")
     }
@@ -1730,7 +1750,7 @@ struct PlayerView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
                 .frame(height: 42)
-                .background(.black.opacity(0.52), in: Capsule())
+                .liquidGlassCapsule()
         }
         .accessibilityLabel("Kecepatan pemutaran")
     }
@@ -1759,7 +1779,7 @@ struct PlayerView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .frame(height: 42)
-            .background(.black.opacity(0.52), in: Capsule())
+            .liquidGlassCapsule()
         }
         .accessibilityLabel("Pilih subtitle: \(viewModel.subtitleChoice.title)")
     }
@@ -1775,7 +1795,7 @@ struct PlayerView: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 42, height: 42)
-                .background(.black.opacity(0.52), in: Circle())
+                .liquidGlassCircle()
         }
         .accessibilityLabel("Navigasi episode")
     }

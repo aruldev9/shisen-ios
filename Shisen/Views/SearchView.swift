@@ -32,8 +32,10 @@ struct SearchView: View {
                         .font(.system(size: 18))
                         .foregroundStyle(.secondary)
                     TextField("Cari anime…", text: $query)
+                        .textFieldStyle(.plain)
                         #if targetEnvironment(macCatalyst)
                         .font(.system(size: 18))
+                        .focusEffectDisabled()
                         #endif
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -71,12 +73,37 @@ struct SearchView: View {
                 .padding(16)
                 #endif
                 if isSearching {
-                    ProgressView().padding(.top, 24)
+                    VStack(spacing: 12) {
+                        ProgressView()
+                            .scaleEffect(1.2)
+                        Text("Mencari \"\(query)\"…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 48)
                 } else if results.isEmpty && !query.isEmpty {
-                    Text("Tidak ada hasil untuk \"\(query)\".")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 24)
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 36))
+                            .foregroundStyle(.secondary)
+                        Text("Tidak ada hasil untuk \"\(query)\".")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 48)
+                } else if results.isEmpty && query.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "sparkles.tv")
+                            .font(.system(size: 40))
+                            .foregroundStyle(.secondary.opacity(0.7))
+                        Text("Ketik judul anime yang ingin dicari")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 60)
                 } else {
                     ScrollView {
                         #if targetEnvironment(macCatalyst)
