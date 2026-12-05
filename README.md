@@ -12,9 +12,10 @@ Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditul
 - **Beranda** — anime trending, populer, dan top berdasarkan AniList
 - **Jadwal** — jadwal tayang mingguan (Senin–Minggu, zona Asia/Jakarta)
 - **Katalog** — filter genre (82 genre), tipe, status, dan urutan
+- **Kartu poster** — tahun rilis tampil langsung di poster untuk memudahkan mengenali seri lama
 - **Pencarian** — cari anime berdasarkan judul
 - **Detail** — sinopsis, info anime, dan daftar episode lengkap (judul, tanggal tayang, rating IMDb per episode, sinopsis berbahasa Indonesia)
-- **Player** — streaming HLS dengan AVPlayer, subtitle Indonesia, Picture-in-Picture, lanjutkan menonton (resume), lewati opening/ending otomatis (AniSkip), ganti server
+- **Player** — streaming HLS dengan AVPlayer, subtitle Indonesia, tombol Picture-in-Picture, lanjutkan menonton (resume), lewati opening/ending otomatis (AniSkip), ganti server
 - **Riwayat** — riwayat tontonan dan progres per episode
 - **Favorit** — simpan anime favorit
 - **Pengaturan** — 5 tema warna, ukuran & delay subtitle, latar subtitle, API key OMDb, model Gemini
