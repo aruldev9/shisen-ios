@@ -563,6 +563,13 @@ final class PlayerViewModel: ObservableObject {
         Task { await loadCurrentEpisode() }
     }
 
+    func switchEpisode(to index: Int) {
+        guard episodes.indices.contains(index), index != currentIndex else { return }
+        currentIndex = index
+        autoSkippedInterval = nil
+        Task { await loadCurrentEpisode() }
+    }
+
     func switchServer(_ server: StreamResolver.PreferredServer) {
         Task { await loadCurrentEpisode(preferredServer: server) }
     }
