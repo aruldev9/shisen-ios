@@ -42,26 +42,36 @@ struct SettingsView: View {
             #if targetEnvironment(macCatalyst)
             ZStack {
                 themeManager.current.background.ignoresSafeArea()
-                Form {
-                    themeSection
-                    subtitleSection
-                    aiSubtitleSection
-                    geminiAPIKeySection
-                    omdbAPIKeySection
-                    geminiModelSection
-                    geminiPromptSection
-                    playerSection
-                    contentSection
-                    streamSection
-                    aboutSection
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Pengaturan")
+                        .font(.system(size: 36, weight: .heavy))
+                        .padding(.horizontal, 44)
+                        .padding(.top, 96)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: 980, alignment: .leading)
+                    Form {
+                        themeSection
+                        subtitleSection
+                        aiSubtitleSection
+                        geminiAPIKeySection
+                        omdbAPIKeySection
+                        geminiModelSection
+                        geminiPromptSection
+                        playerSection
+                        contentSection
+                        streamSection
+                        aboutSection
+                    }
+                    .formStyle(.grouped)
+                    .scrollContentBackground(.hidden)
+                    .font(.system(size: 16))
+                    .controlSize(.large)
+                    .environment(\.defaultMinListRowHeight, 46)
+                    .frame(maxWidth: 980)
                 }
-                .formStyle(.grouped)
-                .scrollContentBackground(.hidden)
-                .frame(maxWidth: 820)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 76)
             }
-            .navigationTitle("Pengaturan")
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear(perform: refreshGeminiKeyStatus)
             .alert("API Key", isPresented: $showGeminiAlert) {
                 Button("OK", role: .cancel) {}
