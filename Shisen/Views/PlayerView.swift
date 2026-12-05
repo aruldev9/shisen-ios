@@ -685,25 +685,99 @@ private enum PlayerGestureControl {
     }
 }
 
-private struct NativePlayerSurfaceView: UIViewControllerRepresentable {
-    let player: AVPlayer
-    let scalingMode: VideoScalingMode
+@MainActor
+private final class PlayerPictureInPictureManager: NSObject, ObservableObject, AVPictureInPictureControllerDelegate {
+    @Published private(set) var isSupported = AVPictureInPictureController.isPictureInPictureSupported()
+    @Published private(set) var isPossible = false
+    @Published private(set) var isActive = false
 
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        controller.player = player
-        controller.showsPlaybackControls = false
-        controller.allowsPictureInPicturePlayback = true
+    private var controller: AVPictureInPictureController?
+    private var possibleObservation: NSKeyValueObservation?
+    private weak var attachedPlayerLayer: AVPlayerLayer?
+
+    func attach(to playerLayer: AVPlayerLayer) {
+        guard isSupported, attachedPlayerLayer !== playerLayer, !isActive else { return }
+        possibleObservation = nil
+        attachedPlayerLayer = playerLayer
+        let controller = AVPictureInPictureController(playerLayer: playerLayer)
+        controller.delegate = self
         controller.canStartPictureInPictureAutomaticallyFromInline = true
-        controller.videoGravity = scalingMode.videoGravity
-        return controller
+        self.controller = controller
+        possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) {
+            [weak self] controller, _ in
+            let isPossible = controller.isPictureInPicturePossible
+            Task { @MainActor in
+                self?.isPossible = isPossible
+            }
+        }
     }
 
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        if controller.player !== player {
-            controller.player = player
+    func start() {
+        guard isPossible else { return }
+        controller?.startPictureInPicture()
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        isActive = true
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        isActive = false
+        isPossible = pictureInPictureController.isPictureInPicturePossible
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    failedToStartPictureInPictureWithError error: Error) {
+        isActive = false
+        isPossible = pictureInPictureController.isPictureInPicturePossible
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
+    }
+}
+
+private final class PlayerLayerView: UIView {
+    let playerLayer = AVPlayerLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        layer.addSublayer(playerLayer)
+        backgroundColor = .black
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        layer.addSublayer(playerLayer)
+        backgroundColor = .black
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        playerLayer.frame = bounds
+    }
+}
+
+private struct NativePlayerSurfaceView: UIViewRepresentable {
+    let player: AVPlayer
+    let scalingMode: VideoScalingMode
+    let pictureInPictureController: PlayerPictureInPictureManager
+
+    func makeUIView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = scalingMode.videoGravity
+        pictureInPictureController.attach(to: view.playerLayer)
+        return view
+    }
+
+    func updateUIView(_ view: PlayerLayerView, context: Context) {
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
         }
-        controller.videoGravity = scalingMode.videoGravity
+        view.playerLayer.videoGravity = scalingMode.videoGravity
+        pictureInPictureController.attach(to: view.playerLayer)
     }
 }
 
@@ -718,6 +792,7 @@ struct PlayerView: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
     @StateObject private var viewModel: PlayerViewModel
+    @StateObject private var pictureInPictureController = PlayerPictureInPictureManager()
     @AppStorage("player_video_scaling_mode") private var videoScalingModeRaw = VideoScalingMode.fill.rawValue
     @AppStorage("player_video_scaling_mode_migrated") private var didMigrateVideoScalingMode = false
     @State private var controlsVisible = true
@@ -752,7 +827,10 @@ struct PlayerView: View {
 
             ZStack {
                 Color.black.ignoresSafeArea()
-                NativePlayerSurfaceView(player: viewModel.player, scalingMode: videoScalingMode)
+                NativePlayerSurfaceView(
+                    player: viewModel.player,
+                    scalingMode: videoScalingMode,
+                    pictureInPictureController: pictureInPictureController)
                     .frame(width: stageSize.width, height: stageSize.height)
                 Color.clear
                     .contentShape(Rectangle())
@@ -1065,6 +1143,21 @@ struct PlayerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Kunci kontrol video")
+
+            if pictureInPictureController.isSupported {
+                Button {
+                    pictureInPictureController.start()
+                } label: {
+                    Image(systemName: "pip.enter")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(pictureInPictureController.isPossible ? 1 : 0.45))
+                        .frame(width: 42, height: 42)
+                        .background(.black.opacity(0.52), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!pictureInPictureController.isPossible)
+                .accessibilityLabel("Mulai Picture in Picture")
+            }
 
             videoScalingMenu
             sourceMenu

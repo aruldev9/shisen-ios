@@ -41,6 +41,16 @@ struct AnimeCardView: View {
                         .cornerRadius(6)
                         .padding(6)
                 }
+                if anime.year > 0 {
+                    Text(String(anime.year))
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(.black.opacity(0.72), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(6)
+                }
             }
             Text(titleOverride ?? anime.displayTitle)
                 .font(.system(size: 12, weight: .semibold))
