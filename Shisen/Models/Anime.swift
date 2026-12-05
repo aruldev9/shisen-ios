@@ -87,6 +87,20 @@ struct Anime: Identifiable, Codable, Hashable {
     /// Score on a 0-10 scale (AniList stores 0-100).
     var scoreOutOfTen: Double { score / 10.0 }
 
+    /// Stable per-anime key for local storage (history, watch progress,
+    /// watched episodes, bookmarks, ID mappings). `slug` is never set for
+    /// AniList-sourced anime (only header rows get one), so using it as a
+    /// key made every anime share the same rows: watching episode 1 of any
+    /// anime marked episode 1 of ALL anime as watched. The AniList id is
+    /// stable and always present for real anime.
+    var storageKey: String {
+        if !slug.isEmpty { return slug }
+        if anilistId > 0 { return "anilist-\(anilistId)" }
+        if id > 0 { return "anilist-\(id)" }
+        if idMal > 0 { return "mal-\(idMal)" }
+        return "title-\(displayTitle.lowercased())"
+    }
+
     /// Next episode air date, if known.
     var nextAiringDate: Date? {
         airingAt > 0 ? Date(timeIntervalSince1970: TimeInterval(airingAt)) : nil
