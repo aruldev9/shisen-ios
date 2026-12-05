@@ -31,10 +31,10 @@ struct HistoryView: View {
                 } else {
                     #if targetEnvironment(macCatalyst)
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16)],
-                                  spacing: 16) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 20)],
+                                  spacing: 20) {
                             ForEach(entries, id: \.slug) { entry in
-                                HStack(spacing: 14) {
+                                HStack(spacing: 16) {
                                     Button {
                                         var anime = Anime()
                                         anime.slug = entry.slug
@@ -44,29 +44,26 @@ struct HistoryView: View {
                                         anime.lastPlayedProgressMs = entry.progressMs
                                         selectedAnime = anime
                                     } label: {
-                                        HStack(spacing: 14) {
-                                            Color.clear
-                                                .frame(width: 82, height: 116)
-                                                .overlay {
-                                                    AsyncImage(url: URL(string: entry.poster)) { phase in
-                                                        switch phase {
-                                                        case .success(let image): image.resizable().scaledToFill()
-                                                        default:
-                                                            RoundedRectangle(cornerRadius: 8)
-                                                                .fill(themeManager.current.background)
-                                                        }
-                                                    }
+                                        HStack(spacing: 16) {
+                                            AsyncImage(url: URL(string: entry.poster)) { phase in
+                                                switch phase {
+                                                case .success(let image): image.resizable().scaledToFill()
+                                                default:
+                                                    RoundedRectangle(cornerRadius: 10)
+                                                        .fill(themeManager.current.background)
                                                 }
-                                                .clipped()
-                                                .cornerRadius(8)
+                                            }
+                                            .frame(width: 92, height: 130)
+                                            .clipped()
+                                            .cornerRadius(10)
                                             VStack(alignment: .leading, spacing: 6) {
                                                 Text(entry.title)
-                                                    .font(.system(size: 16, weight: .bold))
+                                                    .font(.system(size: 18, weight: .bold))
                                                     .lineLimit(2)
                                                     .multilineTextAlignment(.leading)
                                                     .foregroundStyle(.primary)
                                                 Text("Episode \(entry.lastEp)")
-                                                    .font(.system(size: 13, weight: .semibold))
+                                                    .font(.system(size: 15, weight: .semibold))
                                                     .foregroundStyle(themeManager.current.accent)
                                                 if entry.durationMs > 0 {
                                                     ProgressView(value: Double(entry.progressMs),
@@ -74,7 +71,7 @@ struct HistoryView: View {
                                                         .tint(themeManager.current.accent)
                                                 }
                                                 Text(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                                    .font(.system(size: 12))
+                                                    .font(.system(size: 13))
                                                     .foregroundStyle(.secondary)
                                             }
                                             Spacer(minLength: 0)
@@ -86,24 +83,25 @@ struct HistoryView: View {
                                         store.deleteHistory(slug: entry.slug)
                                     } label: {
                                         Image(systemName: "trash")
-                                            .font(.system(size: 14))
+                                            .font(.system(size: 15))
                                             .foregroundStyle(.secondary)
-                                            .padding(8)
+                                            .padding(10)
                                             .background(Color.primary.opacity(0.06), in: Circle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Hapus riwayat")
                                 }
-                                .padding(12)
-                                .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 12))
+                                .padding(14)
+                                .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 14))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
+                                    RoundedRectangle(cornerRadius: 14)
                                         .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                                 )
                             }
                         }
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 20)
+                        .padding(.horizontal, 44)
+                        .padding(.top, 96)
+                        .padding(.bottom, 32)
                     }
                     #else
                     List {
@@ -206,8 +204,8 @@ struct FavoritesView: View {
                 } else {
                     ScrollView {
                         #if targetEnvironment(macCatalyst)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
-                                  spacing: 24) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24)],
+                                  spacing: 28) {
                             ForEach(entries, id: \.slug) { entry in
                                 Button {
                                     var anime = Anime()
@@ -222,13 +220,14 @@ struct FavoritesView: View {
                                         a.title = entry.title
                                         a.poster = entry.poster
                                         return a
-                                    }(), width: 175)
+                                    }(), width: 210)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 20)
+                        .padding(.horizontal, 44)
+                        .padding(.top, 96)
+                        .padding(.bottom, 32)
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {

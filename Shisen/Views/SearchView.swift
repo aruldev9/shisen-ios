@@ -19,14 +19,21 @@ struct SearchView: View {
     var body: some View {
         ZStack {
             themeManager.current.background.ignoresSafeArea()
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                #if targetEnvironment(macCatalyst)
+                Text("Pencarian")
+                    .font(.system(size: 36, weight: .heavy))
+                    .padding(.horizontal, 44)
+                    .padding(.top, 96)
+                    .padding(.bottom, 14)
+                #endif
+                HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16))
+                        .font(.system(size: 18))
                         .foregroundStyle(.secondary)
                     TextField("Cari anime…", text: $query)
                         #if targetEnvironment(macCatalyst)
-                        .font(.system(size: 16))
+                        .font(.system(size: 18))
                         #endif
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -47,18 +54,16 @@ struct SearchView: View {
                     }
                 }
                 #if targetEnvironment(macCatalyst)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 13)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
                 .background(themeManager.current.surface)
                 .cornerRadius(14)
                 .overlay(
                     RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                        .stroke(Color.primary.opacity(0.16), lineWidth: 1)
                 )
-                .frame(maxWidth: 720)
-                .padding(.horizontal, 32)
-                .padding(.top, 20)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 44)
+                .padding(.bottom, 20)
                 #else
                 .padding(10)
                 .background(themeManager.current.surface)
@@ -75,17 +80,17 @@ struct SearchView: View {
                 } else {
                     ScrollView {
                         #if targetEnvironment(macCatalyst)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
-                                  spacing: 24) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24)],
+                                  spacing: 28) {
                             ForEach(results) { anime in
                                 Button { selectedAnime = anime } label: {
-                                    AnimeCardView(anime: anime, width: 175)
+                                    AnimeCardView(anime: anime, width: 210)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 16)
+                        .padding(.horizontal, 44)
+                        .padding(.vertical, 20)
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {

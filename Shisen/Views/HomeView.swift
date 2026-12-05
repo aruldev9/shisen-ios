@@ -168,9 +168,9 @@ struct HomeView: View {
 }
 
 #if targetEnvironment(macCatalyst)
-/// Beranda Mac (Catalyst) ala Netflix/Nuvio: hero banner sinematik di atas +
-/// baris poster besar dengan tipografi desktop. Hanya dipakai di Mac;
-/// iOS tetap memakai HomeView di atas tanpa perubahan apa pun.
+/// Beranda Mac (Catalyst) ala Nuvio: hero banner sinematik full-bleed 600pt
+/// dengan indikator carousel, kartu Lanjutkan Menonton 16:9 besar, dan
+/// baris poster besar agar proporsional meski Catalyst memakai skala 77%.
 struct MacHomeView: View {
     var onOpenSearch: (() -> Void)? = nil
     var onOpenFavorites: (() -> Void)? = nil
@@ -186,31 +186,34 @@ struct MacHomeView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var selectedAnime: Anime?
-    @State private var showSearch = false
-    @State private var showFavorites = false
+    @State private var heroIndex = 0
 
-    /// Anime unggulan hero: trending pertama, kalau belum ada pakai
-    /// musim yang sedang tayang.
-    private var featured: Anime? { trending.first ?? nowAiring.first }
+    private var heroItems: [Anime] {
+        let source = trending.isEmpty ? nowAiring : trending
+        return Array(source.prefix(6))
+    }
+
+    private var featured: Anime? {
+        guard !heroItems.isEmpty else { return nil }
+        return heroItems[min(heroIndex, heroItems.count - 1)]
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 themeManager.current.background.ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 34) {
+                    VStack(alignment: .leading, spacing: 40) {
                         if let featured {
                             heroBanner(anime: featured)
                         } else {
-                            macTopActionBar
-                                .padding(.horizontal, 44)
-                                .padding(.top, 24)
+                            Spacer().frame(height: 110)
                         }
                         if let errorMessage {
                             Label(errorMessage, systemImage: "exclamationmark.triangle")
-                                .font(.system(size: 14))
+                                .font(.system(size: 16))
                                 .foregroundStyle(.orange)
-                                .padding(.horizontal, 44)
+                                .padding(.horizontal, 48)
                         }
                         if !store.historyList().isEmpty {
                             continueWatchingSection
@@ -229,18 +232,18 @@ struct MacHomeView: View {
                                     items: nowAiring)
                         }
                         if isLoading && nowAiring.isEmpty && trending.isEmpty {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 14) {
                                 ProgressView()
-                                    .scaleEffect(1.2)
+                                    .scaleEffect(1.4)
                                 Text("Memuat katalog anime…")
-                                    .font(.system(size: 15))
+                                    .font(.system(size: 17))
                                     .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.top, 60)
+                            .padding(.top, 80)
                         }
                     }
-                    .padding(.bottom, 44)
+                    .padding(.bottom, 56)
                 }
                 .ignoresSafeArea(edges: .top)
                 .refreshable { await loadAll() }
@@ -249,8 +252,6 @@ struct MacHomeView: View {
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }
-            .navigationDestination(isPresented: $showSearch) { SearchView() }
-            .navigationDestination(isPresented: $showFavorites) { FavoritesView() }
             .task { if nowAiring.isEmpty { await loadAll() } }
         }
     }
@@ -260,57 +261,13 @@ struct MacHomeView: View {
         return "\(pair.season.capitalized) \(pair.year)"
     }
 
-    private var macTopActionBar: some View {
-        HStack(spacing: 10) {
-            Spacer()
-            Button {
-                if let onOpenSearch { onOpenSearch() } else { showSearch = true }
-            } label: {
-                Label("Cari", systemImage: "magnifyingglass")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.black.opacity(0.45), in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                if let onOpenFavorites { onOpenFavorites() } else { showFavorites = true }
-            } label: {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(.black.opacity(0.45), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                Task { await loadAll() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(.black.opacity(0.45), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: - Hero banner
+    // MARK: - Hero banner ala Nuvio
 
     private func heroBanner(anime: Anime) -> some View {
         ZStack(alignment: .bottomLeading) {
-            // Color.clear mengunci lebar agar gambar banner yang lebar tidak
-            // mendorong ZStack keluar layar (yang membuat teks terpotong di kiri).
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: 480)
+                .frame(height: 600)
                 .overlay {
                     AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
                         switch phase {
@@ -323,161 +280,168 @@ struct MacHomeView: View {
                 }
                 .clipped()
 
-            // Gradasi kiri-ke-kanan agar teks Netflix-style tajam di sisi kiri
+            // Gradasi kiri-ke-kanan agar teks tajam seperti Nuvio
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0.88), location: 0),
-                    .init(color: .black.opacity(0.55), location: 0.45),
+                    .init(color: .black.opacity(0.92), location: 0),
+                    .init(color: .black.opacity(0.58), location: 0.45),
                     .init(color: .clear, location: 0.85)
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
             )
             .frame(maxWidth: .infinity)
-            .frame(height: 480)
+            .frame(height: 600)
 
             // Gradasi bawah menyatu mulus ke background tema
             LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0.35),
-                    .init(color: themeManager.current.background.opacity(0.75), location: 0.82),
+                    .init(color: themeManager.current.background.opacity(0.8), location: 0.82),
                     .init(color: themeManager.current.background, location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(maxWidth: .infinity)
-            .frame(height: 480)
+            .frame(height: 600)
 
-            VStack(alignment: .leading, spacing: 0) {
-                macTopActionBar
-                    .padding(.top, 22)
-                Spacer()
-                VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .bottom, spacing: 24) {
+                VStack(alignment: .leading, spacing: 16) {
                     Text(anime.displayTitle)
-                        .font(.system(size: 42, weight: .heavy))
+                        .font(.system(size: 52, weight: .heavy))
                         .foregroundStyle(.white)
                         .lineLimit(2)
-                        .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
-                        .frame(maxWidth: 720, alignment: .leading)
+                        .shadow(color: .black.opacity(0.55), radius: 10, y: 3)
+                        .frame(maxWidth: 780, alignment: .leading)
 
                     HStack(spacing: 12) {
-                        if anime.score > 0 {
-                            Label(String(format: "%.1f / 10", anime.scoreOutOfTen),
-                                  systemImage: "star.fill")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.yellow)
-                        }
-                        if anime.year > 0 {
-                            Text(String(anime.year))
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                        }
                         if !anime.format.isEmpty {
                             Text(anime.format)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 5))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.92))
                         }
-                        if anime.episodesCount > 0 {
-                            Text("\(anime.episodesCount) Episode")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.9))
+                        if !anime.genres.isEmpty {
+                            Text("•  \(anime.genres.prefix(2).joined(separator: ", "))")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.88))
+                        }
+                        if anime.year > 0 {
+                            Text("•  \(String(anime.year))")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.88))
                         }
                     }
 
-                    if !anime.genres.isEmpty {
-                        HStack(spacing: 8) {
-                            ForEach(Array(anime.genres.prefix(5)), id: \.self) { genre in
-                                Text(genre)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 5)
-                                    .background(.white.opacity(0.18), in: Capsule())
-                            }
+                    HStack(spacing: 10) {
+                        if anime.episodesCount > 0 {
+                            Text("\(anime.episodesCount) EPISODE")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.25), lineWidth: 1))
+                        }
+                        if anime.score > 0 {
+                            Label(String(format: "%.1f", anime.scoreOutOfTen),
+                                  systemImage: "star.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.yellow)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
                         }
                     }
 
                     if !anime.synopsis.isEmpty {
                         Text(HTMLHelper.cleanSynopsis(anime.synopsis))
-                            .font(.system(size: 15))
-                            .lineSpacing(3)
+                            .font(.system(size: 18))
+                            .lineSpacing(4)
                             .foregroundStyle(.white.opacity(0.88))
                             .lineLimit(3)
-                            .frame(maxWidth: 640, alignment: .leading)
+                            .frame(maxWidth: 680, alignment: .leading)
                     }
 
                     HStack(spacing: 14) {
                         Button { selectedAnime = anime } label: {
-                            Label("Putar Sekarang", systemImage: "play.fill")
-                                .font(.system(size: 16, weight: .bold))
+                            Label("Lihat Detail", systemImage: "play.fill")
+                                .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(.black)
-                                .padding(.horizontal, 28)
-                                .padding(.vertical, 13)
+                                .padding(.horizontal, 34)
+                                .padding(.vertical, 15)
                                 .background(.white, in: Capsule())
                         }
                         .buttonStyle(.plain)
-
-                        Button { selectedAnime = anime } label: {
-                            Label("Info Detail", systemImage: "info.circle")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 26)
-                                .padding(.vertical, 13)
-                                .background(.white.opacity(0.22), in: Capsule())
-                                .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 6)
                 }
-                .padding(.bottom, 34)
+
+                Spacer()
+
+                // Indikator carousel ala Nuvio di kanan bawah
+                if heroItems.count > 1 {
+                    HStack(spacing: 8) {
+                        ForEach(heroItems.indices, id: \.self) { idx in
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    heroIndex = idx
+                                }
+                            } label: {
+                                Capsule()
+                                    .fill(idx == heroIndex ? Color.white : Color.white.opacity(0.38))
+                                    .frame(width: idx == heroIndex ? 28 : 8, height: 8)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.bottom, 10)
+                }
             }
-            .padding(.horizontal, 44)
+            .padding(.horizontal, 48)
+            .padding(.top, 110)
+            .padding(.bottom, 42)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 480)
+        .frame(height: 600)
     }
 
     // MARK: - Rows
 
     private func macLane(title: String, subtitle: String? = nil, items: [Anime]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(title)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: 26, weight: .bold))
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 44)
+            .padding(.horizontal, 48)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 18) {
+                LazyHStack(alignment: .top, spacing: 22) {
                     ForEach(items) { anime in
                         Button { selectedAnime = anime } label: {
-                            AnimeCardView(anime: anime, width: 185)
+                            AnimeCardView(anime: anime, width: 215)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 44)
+                .padding(.horizontal, 48)
             }
         }
     }
 
     private var continueWatchingSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Lanjutkan Menonton")
-                .font(.system(size: 22, weight: .bold))
-                .padding(.horizontal, 44)
+                .font(.system(size: 26, weight: .bold))
+                .padding(.horizontal, 48)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 18) {
+                LazyHStack(alignment: .top, spacing: 20) {
                     ForEach(store.historyList(), id: \.slug) { entry in
                         Button {
                             var anime = Anime()
@@ -488,45 +452,42 @@ struct MacHomeView: View {
                             anime.lastPlayedProgressMs = entry.progressMs
                             selectedAnime = anime
                         } label: {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 10) {
                                 ZStack(alignment: .bottomLeading) {
-                                    Color.clear
-                                        .frame(width: 310, height: 175)
-                                        .overlay {
-                                            AsyncImage(url: URL(string: entry.poster)) { phase in
-                                                switch phase {
-                                                case .success(let image): image.resizable().scaledToFill()
-                                                default:
-                                                    RoundedRectangle(cornerRadius: 12)
-                                                        .fill(themeManager.current.surface)
-                                                }
-                                            }
+                                    AsyncImage(url: URL(string: entry.poster)) { phase in
+                                        switch phase {
+                                        case .success(let image): image.resizable().scaledToFill()
+                                        default:
+                                            RoundedRectangle(cornerRadius: 14)
+                                                .fill(themeManager.current.surface)
                                         }
-                                        .clipped()
-                                        .cornerRadius(12)
+                                    }
+                                    .frame(width: 370, height: 210)
+                                    .clipped()
+                                    .cornerRadius(14)
 
                                     LinearGradient(
-                                        colors: [.clear, .black.opacity(0.75)],
+                                        colors: [.clear, .black.opacity(0.82)],
                                         startPoint: .center,
                                         endPoint: .bottom
                                     )
-                                    .frame(width: 310, height: 175)
-                                    .cornerRadius(12)
+                                    .frame(width: 370, height: 210)
+                                    .cornerRadius(14)
 
-                                    HStack {
+                                    VStack(alignment: .leading, spacing: 4) {
                                         Text("Episode \(entry.lastEp)")
-                                            .font(.system(size: 13, weight: .bold))
-                                            .foregroundStyle(.white)
-                                        Spacer()
-                                        Image(systemName: "play.circle.fill")
-                                            .font(.system(size: 26))
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundStyle(.white.opacity(0.9))
+                                        Text(entry.title)
+                                            .font(.system(size: 18, weight: .bold))
+                                            .lineLimit(1)
                                             .foregroundStyle(.white)
                                     }
-                                    .padding(12)
+                                    .padding(16)
                                 }
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(.white.opacity(0.1), lineWidth: 1)
+                                    RoundedRectangle(cornerRadius: 14)
+                                        .stroke(.white.opacity(0.12), lineWidth: 1)
                                 )
 
                                 if entry.durationMs > 0 {
@@ -534,17 +495,13 @@ struct MacHomeView: View {
                                                  total: Double(entry.durationMs))
                                         .tint(themeManager.current.accent)
                                 }
-                                Text(entry.title)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .lineLimit(1)
-                                    .foregroundStyle(.primary)
                             }
-                            .frame(width: 310, alignment: .leading)
+                            .frame(width: 370, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 44)
+                .padding(.horizontal, 48)
             }
         }
     }
@@ -567,10 +524,6 @@ struct MacHomeView: View {
             trending = settings.filterSafe(trendResult.items)
             popular = settings.filterSafe(popResult.items)
         } catch {
-            // Pembatalan tugas (mis. pindah tab saat data masih dimuat)
-            // bukan error: jangan tampilkan "cancelled" sebagai spanduk.
-            // URLSession bisa melempar CancellationError ATAU
-            // URLError(.cancelled) saat tugas dibatalkan — abaikan keduanya.
             if error is CancellationError
                 || (error as? URLError)?.code == .cancelled { return }
             errorMessage = error.localizedDescription

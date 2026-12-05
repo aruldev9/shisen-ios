@@ -14,60 +14,58 @@ struct AnimeCardView: View {
     @EnvironmentObject private var themeManager: ThemeManager
 
     private var isLargeCard: Bool { width >= 150 }
+    private var isDesktopHeroCard: Bool { width >= 200 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isLargeCard ? 6 : 4) {
+        VStack(alignment: .leading, spacing: isLargeCard ? 8 : 4) {
             ZStack(alignment: .topTrailing) {
-                Color.clear
-                    .frame(width: width, height: width * 1.42)
-                    .overlay {
-                        AsyncImage(url: URL(string: anime.poster)) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image.resizable().scaledToFill()
-                            case .failure:
-                                posterPlaceholder
-                            case .empty:
-                                posterPlaceholder.overlay { ProgressView().tint(.white) }
-                            @unknown default:
-                                posterPlaceholder
-                            }
-                        }
+                AsyncImage(url: URL(string: anime.poster)) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    case .failure:
+                        posterPlaceholder
+                    case .empty:
+                        posterPlaceholder.overlay { ProgressView().tint(.white) }
+                    @unknown default:
+                        posterPlaceholder
                     }
-                    .clipped()
-                    .cornerRadius(isLargeCard ? 12 : 10)
+                }
+                .frame(width: width, height: width * 1.42)
+                .clipped()
+                .cornerRadius(isLargeCard ? 14 : 10)
                 if anime.score > 0 {
                     Text(String(format: "★ %.1f", anime.scoreOutOfTen))
-                        .font(.system(size: isLargeCard ? 11 : 10, weight: .bold))
+                        .font(.system(size: isDesktopHeroCard ? 13 : (isLargeCard ? 11 : 10), weight: .bold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, isLargeCard ? 7 : 6)
+                        .padding(.horizontal, isLargeCard ? 8 : 6)
                         .padding(.vertical, isLargeCard ? 4 : 3)
-                        .background(.black.opacity(0.72))
-                        .cornerRadius(isLargeCard ? 7 : 6)
-                        .padding(isLargeCard ? 8 : 6)
+                        .background(.black.opacity(0.74))
+                        .cornerRadius(isLargeCard ? 8 : 6)
+                        .padding(isLargeCard ? 10 : 6)
                 }
                 if anime.year > 0 {
                     Text(String(anime.year))
-                        .font(.system(size: isLargeCard ? 11 : 10, weight: .bold))
+                        .font(.system(size: isDesktopHeroCard ? 13 : (isLargeCard ? 11 : 10), weight: .bold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, isLargeCard ? 7 : 6)
+                        .padding(.horizontal, isLargeCard ? 8 : 6)
                         .padding(.vertical, isLargeCard ? 4 : 3)
-                        .background(.black.opacity(0.72), in: Capsule())
+                        .background(.black.opacity(0.74), in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(isLargeCard ? 8 : 6)
+                        .padding(isLargeCard ? 10 : 6)
                 }
             }
             Text(titleOverride ?? anime.displayTitle)
-                .font(.system(size: isLargeCard ? 14 : 12, weight: .semibold))
+                .font(.system(size: isDesktopHeroCard ? 17 : (isLargeCard ? 14 : 12), weight: .semibold))
                 .lineLimit(2)
                 .foregroundStyle(.primary)
             if !anime.epsCounter.isEmpty {
                 Text(anime.epsCounter)
-                    .font(.system(size: isLargeCard ? 12 : 10))
+                    .font(.system(size: isDesktopHeroCard ? 14 : (isLargeCard ? 12 : 10)))
                     .foregroundStyle(.secondary)
             } else if anime.episodesCount > 0 {
                 Text("\(anime.episodesCount) Episode")
-                    .font(.system(size: isLargeCard ? 12 : 10))
+                    .font(.system(size: isDesktopHeroCard ? 14 : (isLargeCard ? 12 : 10)))
                     .foregroundStyle(.secondary)
             }
         }

@@ -1138,8 +1138,9 @@ struct PlayerView: View {
                 Spacer(minLength: 0)
                 macBottomDock
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
+            .padding(.horizontal, 36)
+            .padding(.top, 54)
+            .padding(.bottom, 26)
         }
         #else
         ZStack {
@@ -1169,41 +1170,41 @@ struct PlayerView: View {
 
     #if targetEnvironment(macCatalyst)
     private var macTopBar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 16) {
             Button { closePlayer() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+                    .frame(width: 48, height: 48)
+                    .background(.black.opacity(0.6), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.escape, modifiers: [])
             .accessibilityLabel("Tutup player")
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(anime.displayTitle)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: 21, weight: .bold))
                     .lineLimit(1)
                     .foregroundStyle(.white)
                 let epSub = currentEpisodeTitle.isEmpty
                     ? "Episode \(viewModel.currentEpisode.number)"
                     : "Episode \(viewModel.currentEpisode.number) — \(currentEpisodeTitle)"
                 Text(epSub + (viewModel.currentServerName.isEmpty ? "" : " • \(viewModel.currentServerName)"))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
                     .lineLimit(1)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.88))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: lockVideoControls) {
                 Image(systemName: "lock.open.fill")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(.black.opacity(0.55), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+                    .frame(width: 48, height: 48)
+                    .background(.black.opacity(0.6), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Kunci kontrol video")
@@ -1213,11 +1214,11 @@ struct PlayerView: View {
                     pictureInPictureController.start()
                 } label: {
                     Image(systemName: "pip.enter")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white.opacity(pictureInPictureController.isPossible ? 1 : 0.45))
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.55), in: Circle())
-                        .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+                        .frame(width: 48, height: 48)
+                        .background(.black.opacity(0.6), in: Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(!pictureInPictureController.isPossible)

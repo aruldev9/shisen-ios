@@ -65,6 +65,7 @@ struct ScheduleView: View {
                     }
                     #if targetEnvironment(macCatalyst)
                     .frame(height: 68)
+                    .padding(.top, 92)
                     #else
                     .frame(height: 56)
                     #endif
@@ -83,53 +84,50 @@ struct ScheduleView: View {
                     } else {
                         #if targetEnvironment(macCatalyst)
                         ScrollView {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16)],
-                                      spacing: 16) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 20)],
+                                      spacing: 20) {
                                 ForEach(entries) { entry in
                                     Button { selectedAnime = entry.anime } label: {
-                                        HStack(spacing: 14) {
-                                            Color.clear
-                                                .frame(width: 74, height: 106)
-                                                .overlay {
-                                                    AsyncImage(url: URL(string: entry.anime.poster)) { phase in
-                                                        switch phase {
-                                                        case .success(let image): image.resizable().scaledToFill()
-                                                        default:
-                                                            RoundedRectangle(cornerRadius: 8)
-                                                                .fill(themeManager.current.background)
-                                                        }
-                                                    }
+                                        HStack(spacing: 16) {
+                                            AsyncImage(url: URL(string: entry.anime.poster)) { phase in
+                                                switch phase {
+                                                case .success(let image): image.resizable().scaledToFill()
+                                                default:
+                                                    RoundedRectangle(cornerRadius: 10)
+                                                        .fill(themeManager.current.background)
                                                 }
-                                                .clipped()
-                                                .cornerRadius(8)
+                                            }
+                                            .frame(width: 88, height: 126)
+                                            .clipped()
+                                            .cornerRadius(10)
 
                                             VStack(alignment: .leading, spacing: 6) {
                                                 Text(entry.anime.displayTitle)
-                                                    .font(.system(size: 16, weight: .bold))
+                                                    .font(.system(size: 18, weight: .bold))
                                                     .lineLimit(2)
                                                     .multilineTextAlignment(.leading)
                                                     .foregroundStyle(.primary)
                                                 Text("Episode \(entry.episode)")
-                                                    .font(.system(size: 13, weight: .semibold))
+                                                    .font(.system(size: 15, weight: .semibold))
                                                     .foregroundStyle(themeManager.current.accent)
                                                 Text(entry.airingTime)
-                                                    .font(.system(size: 13))
+                                                    .font(.system(size: 14))
                                                     .foregroundStyle(.secondary)
                                             }
                                             Spacer(minLength: 0)
                                         }
-                                        .padding(12)
-                                        .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 12))
+                                        .padding(14)
+                                        .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 14))
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 12)
+                                            RoundedRectangle(cornerRadius: 14)
                                                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                                         )
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .padding(.horizontal, 32)
-                            .padding(.vertical, 16)
+                            .padding(.horizontal, 44)
+                            .padding(.vertical, 20)
                         }
                         #else
                         List {

@@ -159,11 +159,7 @@ struct DetailView: View {
     /// melebar ke seluruh jendela (lalu ditengahkan oleh frame di atas);
     /// di iPhone memakai lebar layar penuh.
     private func detailContentWidth(for available: CGFloat) -> CGFloat {
-        #if targetEnvironment(macCatalyst)
-        return min(available, 1280)
-        #else
         return available
-        #endif
     }
 
     // MARK: - Sections
@@ -212,7 +208,7 @@ struct DetailView: View {
         ZStack(alignment: .bottomLeading) {
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: 340)
+                .frame(height: 520)
                 .overlay {
                     AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
                         switch phase {
@@ -225,109 +221,121 @@ struct DetailView: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: .clear, location: 0.1),
-                    .init(color: themeManager.current.background.opacity(0.75), location: 0.72),
+                    .init(color: .black.opacity(0.92), location: 0),
+                    .init(color: .black.opacity(0.55), location: 0.45),
+                    .init(color: .clear, location: 0.85)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: 520)
+
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.25),
+                    .init(color: themeManager.current.background.opacity(0.8), location: 0.8),
                     .init(color: themeManager.current.background, location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(maxWidth: .infinity)
-            .frame(height: 340)
+            .frame(height: 520)
 
-            HStack(alignment: .bottom, spacing: 24) {
-                Color.clear
-                    .frame(width: 156, height: 222)
-                    .overlay {
-                        AsyncImage(url: URL(string: anime.poster)) { phase in
-                            switch phase {
-                            case .success(let image): image.resizable().scaledToFill()
-                            default: RoundedRectangle(cornerRadius: 12).fill(themeManager.current.surface)
-                            }
-                        }
+            VStack(alignment: .leading, spacing: 14) {
+                Text(anime.displayTitle)
+                    .font(.system(size: 46, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .shadow(color: .black.opacity(0.55), radius: 10, y: 3)
+                    .frame(maxWidth: 820, alignment: .leading)
+
+                if !anime.secondaryEnglishTitle.isEmpty {
+                    Text(anime.secondaryEnglishTitle)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 12) {
+                    if anime.year > 0 {
+                        Text("\(anime.season.capitalized) \(anime.year)")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
                     }
-                    .clipped()
-                    .cornerRadius(12)
-                    .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(anime.displayTitle)
-                        .font(.system(size: 32, weight: .heavy))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-
-                    if !anime.secondaryEnglishTitle.isEmpty {
-                        Text(anime.secondaryEnglishTitle)
-                            .font(.system(size: 15))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    if anime.episodesCount > 0 {
+                        Text("•  \(anime.episodesCount) Episode")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.9))
                     }
-
-                    HStack(spacing: 12) {
-                        if anime.score > 0 {
-                            Label(String(format: "%.1f / 10", anime.scoreOutOfTen),
-                                  systemImage: "star.fill")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.yellow)
-                        }
-                        if anime.year > 0 {
-                            Text("\(anime.season.capitalized) \(anime.year)")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        if !anime.format.isEmpty { metaChip(anime.format) }
-                        if !anime.status.isEmpty { metaChip(anime.status) }
-                        if anime.episodesCount > 0 { metaChip("\(anime.episodesCount) Episode") }
-                        if !anime.studio.isEmpty { metaChip(anime.studio) }
+                    if !anime.format.isEmpty {
+                        Text(anime.format)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 6))
                     }
+                    if anime.score > 0 {
+                        Label(String(format: "%.1f", anime.scoreOutOfTen),
+                              systemImage: "star.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.yellow)
+                    }
+                }
 
-                    HStack(spacing: 12) {
-                        if !episodes.isEmpty {
-                            Button {
-                                let resumeEp = max(1, anime.lastPlayedEp)
-                                let idx = episodes.firstIndex(where: { $0.number == resumeEp }) ?? 0
-                                let playerEpisodes = episodes.map { ep in
-                                    var copy = ep
-                                    if let translated = translatedEpisodeTitles[ep.id],
-                                       !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                        copy.title = translated
-                                    }
-                                    return copy
-                                }
-                                playerSelection = PlayerSelection(episodes: playerEpisodes, startIndex: idx)
-                            } label: {
-                                Label(anime.lastPlayedEp > 0 ? "Lanjutkan Ep \(anime.lastPlayedEp)" : "Putar Episode 1",
-                                      systemImage: "play.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(.black)
-                                    .padding(.horizontal, 24)
-                                    .padding(.vertical, 11)
-                                    .background(.white, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
+                if !anime.genres.isEmpty {
+                    Text(anime.genres.prefix(4).joined(separator: " • "))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.82))
+                }
 
+                HStack(spacing: 14) {
+                    if !episodes.isEmpty {
                         Button {
-                            store.toggleBookmark(anime)
-                            isBookmarked = store.isBookmarked(slug: anime.storageKey)
+                            let resumeEp = max(1, anime.lastPlayedEp)
+                            let idx = episodes.firstIndex(where: { $0.number == resumeEp }) ?? 0
+                            let playerEpisodes = episodes.map { ep in
+                                var copy = ep
+                                if let translated = translatedEpisodeTitles[ep.id],
+                                   !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    copy.title = translated
+                                }
+                                return copy
+                            }
+                            playerSelection = PlayerSelection(episodes: playerEpisodes, startIndex: idx)
                         } label: {
-                            Label(isBookmarked ? "Di Favorit" : "Tambah Favorit",
-                                  systemImage: isBookmarked ? "heart.fill" : "heart")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(isBookmarked ? themeManager.current.accent : .primary)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 11)
-                                .background(themeManager.current.surface, in: Capsule())
-                                .overlay(Capsule().stroke(Color.primary.opacity(0.14), lineWidth: 1))
+                            Label(anime.lastPlayedEp > 0 ? "Lanjutkan Ep \(anime.lastPlayedEp)" : "Putar Episode 1",
+                                  systemImage: "play.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 36)
+                                .padding(.vertical, 15)
+                                .background(.white, in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(.top, 4)
+
+                    Button {
+                        store.toggleBookmark(anime)
+                        isBookmarked = store.isBookmarked(slug: anime.storageKey)
+                    } label: {
+                        Image(systemName: isBookmarked ? "heart.fill" : "heart")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(isBookmarked ? themeManager.current.accent : .white)
+                            .frame(width: 50, height: 50)
+                            .background(.white.opacity(0.2), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isBookmarked ? "Hapus dari Favorit" : "Tambah Favorit")
                 }
-                .padding(.bottom, 6)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 44)
+            .padding(.top, 110)
+            .padding(.bottom, 32)
         }
         .frame(maxWidth: .infinity)
         #else

@@ -57,8 +57,9 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
                 .scrollContentBackground(.hidden)
-                .frame(maxWidth: 780)
+                .frame(maxWidth: 820)
                 .frame(maxWidth: .infinity)
+                .padding(.top, 76)
             }
             .navigationTitle("Pengaturan")
             .onAppear(perform: refreshGeminiKeyStatus)

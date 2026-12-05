@@ -41,7 +41,12 @@ struct CatalogView: View {
             ZStack {
                 themeManager.current.background.ignoresSafeArea()
                 VStack(spacing: 0) {
+                    #if targetEnvironment(macCatalyst)
                     filterBar
+                        .padding(.top, 92)
+                    #else
+                    filterBar
+                    #endif
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
@@ -50,17 +55,17 @@ struct CatalogView: View {
                     }
                     ScrollView {
                         #if targetEnvironment(macCatalyst)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
-                                  spacing: 24) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24)],
+                                  spacing: 28) {
                             ForEach(items) { anime in
                                 Button { selectedAnime = anime } label: {
-                                    AnimeCardView(anime: anime, width: 175)
+                                    AnimeCardView(anime: anime, width: 210)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 20)
+                        .padding(.horizontal, 44)
+                        .padding(.vertical, 24)
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
@@ -251,17 +256,17 @@ struct GenreView: View {
                 } else {
                     ScrollView {
                         #if targetEnvironment(macCatalyst)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
-                                  spacing: 24) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24)],
+                                  spacing: 28) {
                             ForEach(items) { anime in
                                 Button { selectedAnime = anime } label: {
-                                    AnimeCardView(anime: anime, width: 175)
+                                    AnimeCardView(anime: anime, width: 210)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 20)
+                        .padding(.horizontal, 44)
+                        .padding(.vertical, 24)
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
