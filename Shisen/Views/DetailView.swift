@@ -735,6 +735,16 @@ struct DetailView: View {
     }
 
     private func loadEpisodes() async {
+        // Jangan timpa daftar episode yang sudah dimuat. Saat halaman ini
+        // muncul lagi (pindah tab/menu lalu kembali, atau kembali dari
+        // player), .task menjalankan loadAll ulang — menimpa episodes yang
+        // sudah diperkaya metadata Kitsu + rating OMDb dengan daftar dasar
+        // (poster anime, tanpa season, tanpa rating). Sementara itu kunci
+        // "sudah dimuat" yang lama menghalangi pemuatan ulang, jadi detail
+        // episode ke-reset sendiri ke poster default dan rating hilang.
+        // Daftar baru tetap dimuat saat pertama dibuka (episodes kosong)
+        // dan dicoba lagi kalau pemuatan pertama gagal.
+        guard episodes.isEmpty else { return }
         isLoadingEpisodes = true
         episodeError = nil
         defer { isLoadingEpisodes = false }
