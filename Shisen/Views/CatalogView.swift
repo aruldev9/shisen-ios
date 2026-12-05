@@ -43,7 +43,7 @@ struct CatalogView: View {
                 VStack(spacing: 0) {
                     #if targetEnvironment(macCatalyst)
                     filterBar
-                        .padding(.top, 92)
+                        .padding(.top, 74)
                     #else
                     filterBar
                     #endif

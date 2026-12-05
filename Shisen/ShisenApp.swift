@@ -48,5 +48,8 @@ struct ShisenApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(themeManager.current.isDark ? .dark : .light)
         }
+        #if targetEnvironment(macCatalyst)
+        .windowStyle(.hiddenTitleBar)
+        #endif
     }
 }

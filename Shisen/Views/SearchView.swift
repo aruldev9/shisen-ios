@@ -24,7 +24,7 @@ struct SearchView: View {
                 Text("Pencarian")
                     .font(.system(size: 36, weight: .heavy))
                     .padding(.horizontal, 44)
-                    .padding(.top, 96)
+                    .padding(.top, 76)
                     .padding(.bottom, 14)
                 #endif
                 HStack(spacing: 12) {

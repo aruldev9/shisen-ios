@@ -65,7 +65,7 @@ struct ScheduleView: View {
                     }
                     #if targetEnvironment(macCatalyst)
                     .frame(height: 68)
-                    .padding(.top, 92)
+                    .padding(.top, 74)
                     #else
                     .frame(height: 56)
                     #endif

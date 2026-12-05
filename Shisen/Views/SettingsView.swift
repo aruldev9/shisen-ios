@@ -46,7 +46,7 @@ struct SettingsView: View {
                     Text("Pengaturan")
                         .font(.system(size: 36, weight: .heavy))
                         .padding(.horizontal, 44)
-                        .padding(.top, 96)
+                        .padding(.top, 76)
                         .padding(.bottom, 8)
                         .frame(maxWidth: 980, alignment: .leading)
                     Form {

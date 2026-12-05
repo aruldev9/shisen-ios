@@ -1140,7 +1140,7 @@ struct PlayerView: View {
                 macBottomDock
             }
             .padding(.horizontal, 36)
-            .padding(.top, 54)
+            .padding(.top, 26)
             .padding(.bottom, 26)
         }
         #else
@@ -1286,11 +1286,16 @@ struct PlayerView: View {
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .accessibilityLabel("Maju 10 detik")
 
-                videoScalingMenu
-                speedMenu
-                subtitleMenu
-                sourceMenu
-                episodeMenu
+                Group {
+                    videoScalingMenu
+                    speedMenu
+                    subtitleMenu
+                    sourceMenu
+                    episodeMenu
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
 
                 if viewModel.hasNextEpisode {
                     Button { viewModel.playNextEpisode() } label: {

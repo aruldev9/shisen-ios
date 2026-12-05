@@ -100,7 +100,7 @@ struct HistoryView: View {
                             }
                         }
                         .padding(.horizontal, 44)
-                        .padding(.top, 96)
+                        .padding(.top, 76)
                         .padding(.bottom, 32)
                     }
                     #else
@@ -226,7 +226,7 @@ struct FavoritesView: View {
                             }
                         }
                         .padding(.horizontal, 44)
-                        .padding(.top, 96)
+                        .padding(.top, 76)
                         .padding(.bottom, 32)
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],

@@ -51,10 +51,15 @@ struct ContentView: View {
     }
 
     #if targetEnvironment(macCatalyst)
-    /// Jendela Mac dibuka selebar desktop, bukan selebar layar HP.
+    /// Jendela Mac dibuka selebar desktop, bukan selebar layar HP, dengan
+    /// titlebar transparan penuh tanpa border abu-abu di atas (ala Nuvio).
     private func applyMacWindowSize() {
         if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
             scene.sizeRestrictions?.minimumSize = CGSize(width: 1180, height: 760)
+            if let titlebar = scene.titlebar {
+                titlebar.titleVisibility = .hidden
+                titlebar.toolbar = nil
+            }
         }
     }
     #endif
@@ -90,6 +95,7 @@ private enum MacNavTab: String, CaseIterable, Identifiable {
 private struct MacRootShell: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @State private var selectedTab: MacNavTab = .home
+    @State private var detailDepth = 0
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -116,10 +122,19 @@ private struct MacRootShell: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            floatingTopNav
-                .padding(.top, 42)
+            if detailDepth == 0 {
+                floatingTopNav
+                    .padding(.top, 16)
+            }
         }
+        .ignoresSafeArea(edges: .top)
         .background(themeManager.current.background.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: .macDetailOpened)) { _ in
+            detailDepth += 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .macDetailClosed)) { _ in
+            detailDepth = max(0, detailDepth - 1)
+        }
     }
 
     private var floatingTopNav: some View {
@@ -159,5 +174,10 @@ private struct MacRootShell: View {
         )
         .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
     }
+}
+
+extension Notification.Name {
+    static let macDetailOpened = Notification.Name("shisen.macDetailOpened")
+    static let macDetailClosed = Notification.Name("shisen.macDetailClosed")
 }
 #endif
