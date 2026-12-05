@@ -616,19 +616,19 @@ struct DetailView: View {
         defer { isLoadingEpisodeMetadata = false }
 
         do {
+            // Tiap halaman Kitsu (20 episode) langsung diterapkan + still-nya
+            // langsung diunduh ke cache, jadi baris episode sudah menampilkan
+            // poster API saat di-scroll tanpa spinner per baris. Rating IMDb
+            // ikut lebih cepat karena nomor season sudah diketahui dari
+            // halaman pertama, bukan setelah semua halaman selesai.
             let metadata = try await KitsuClient.getEpisodeMetadata(
-                anime: anime, episodeRange: first.number...last.number)
+                anime: anime, episodeRange: first.number...last.number,
+                onPage: { page in
+                    self.applyEpisodeMetadata(page)
+                    Task { await Self.prefetchThumbnails(page.values.map(\.thumbnailURL)) }
+                })
             try Task.checkCancellation()
-            episodes = episodes.map { episode in
-                guard let details = metadata[episode.number] else { return episode }
-                var enriched = episode
-                if !details.title.isEmpty { enriched.title = details.title }
-                enriched.thumbnailURL = details.thumbnailURL
-                enriched.synopsis = details.synopsis
-                enriched.airDate = details.airDate
-                enriched.seasonNumber = details.seasonNumber
-                return enriched
-            }
+            applyEpisodeMetadata(metadata)
             loadedEpisodeMetadataKey = key
             if metadata.isEmpty {
                 episodeMetadataError = "Info tambahan episode belum tersedia untuk anime ini."
@@ -637,6 +637,38 @@ struct DetailView: View {
             return
         } catch {
             episodeMetadataError = "Info episode tambahan tidak tersedia saat ini."
+        }
+    }
+
+    private func applyEpisodeMetadata(_ metadata: [Int: KitsuClient.EpisodeMetadata]) {
+        episodes = episodes.map { episode in
+            guard let details = metadata[episode.number] else { return episode }
+            var enriched = episode
+            if !details.title.isEmpty { enriched.title = details.title }
+            enriched.thumbnailURL = details.thumbnailURL
+            enriched.synopsis = details.synopsis
+            enriched.airDate = details.airDate
+            enriched.seasonNumber = details.seasonNumber
+            return enriched
+        }
+    }
+
+    /// Unduh still episode ke URLCache bersama sebelum barisnya muncul di
+    /// layar. AsyncImage memakai URLSession.shared yang sama, jadi saat
+    /// baris di-scroll gambarnya langsung tampil dari cache.
+    private static func prefetchThumbnails(_ urls: [String]) async {
+        let targets = Array(Set(urls.filter { !$0.isEmpty })).compactMap(URL.init(string:))
+        guard !targets.isEmpty else { return }
+        var start = targets.startIndex
+        while start < targets.endIndex {
+            if Task.isCancelled { return }
+            let end = targets.index(start, offsetBy: 4, limitedBy: targets.endIndex) ?? targets.endIndex
+            await withTaskGroup(of: Void.self) { group in
+                for url in targets[start..<end] {
+                    group.addTask { _ = try? await URLSession.shared.data(from: url) }
+                }
+            }
+            start = end
         }
     }
 
