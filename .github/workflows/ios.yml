@@ -1,16 +1,21 @@
-# Build .ipa Shisen iOS (unsigned) di GitHub Actions — tanpa Xcode di Mac.
-# Hasil: Shisen-unsigned.ipa (artifact). Pasang ke iPhone lewat Sideloadly
-# (Sideloadly menandatangani ulang dengan Apple ID gratis, sertifikat 7 hari).
+# Build unsigned Shisen iOS .ipa on GitHub Actions — no Xcode needed on a Mac.
+# Output: Shisen-unsigned.ipa (artifact). Install on iPhone via Sideloadly
+# (Sideloadly re-signs with a free Apple ID, 7-day certificate).
 name: Build iOS IPA
 
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-15
+    # Required by the "Release (on tag)" step: without it the GitHub token
+    # is read-only and the release upload fails (403).
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -42,3 +47,12 @@ jobs:
           name: Shisen-unsigned-ipa
           path: Shisen-unsigned.ipa
           if-no-files-found: error
+
+      # On a v* tag push (e.g. v1.2.5-beta.3), attach the .ipa to the
+      # Releases page. The release is created automatically.
+      - name: Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Shisen-unsigned.ipa
+          generate_release_notes: true
