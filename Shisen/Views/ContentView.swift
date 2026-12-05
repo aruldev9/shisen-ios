@@ -36,8 +36,13 @@ struct ContentView: View {
 
     private var tabView: some View {
         TabView {
+            #if targetEnvironment(macCatalyst)
+            MacHomeView()
+                .tabItem { Label("Beranda", systemImage: "house.fill") }
+            #else
             HomeView()
                 .tabItem { Label("Beranda", systemImage: "house.fill") }
+            #endif
             ScheduleView()
                 .tabItem { Label("Jadwal", systemImage: "calendar") }
             CatalogView()
