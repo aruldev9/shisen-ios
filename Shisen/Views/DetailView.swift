@@ -49,6 +49,18 @@ struct DetailView: View {
     @State private var translatedEpisodeSynopses: [String: String] = [:]
     @State private var isTranslatingEpisodeSynopses = false
     @State private var episodeSynopsisTranslationError: String?
+    @State private var hdBannerURL: String?
+    @State private var hdPosterURL: String?
+
+    private var resolvedBannerURL: String {
+        if !anime.banner.isEmpty { return anime.banner }
+        return hdBannerURL ?? ""
+    }
+
+    private var resolvedPosterURL: String {
+        if let hdPosterURL, !hdPosterURL.isEmpty { return hdPosterURL }
+        return anime.poster
+    }
 
     private let rangeSize = 100
 
@@ -228,17 +240,18 @@ struct DetailView: View {
 
     private var bannerSection: some View {
         #if targetEnvironment(macCatalyst)
-        ZStack(alignment: .topLeading) {
+        let hasWideBanner = !resolvedBannerURL.isEmpty
+        return ZStack(alignment: .topLeading) {
             // Jika banner tersedia tampilkan tajam full-bleed; jika tidak ada,
-            // pakai backdrop blur halus + poster tajam agar tidak pecah/buram.
+            // pakai backdrop blur halus + poster HD tajam agar tidak pecah/buram.
             Color.clear
                 .frame(maxWidth: .infinity)
                 .frame(height: 520)
                 .overlay {
-                    AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                    AsyncImage(url: URL(string: hasWideBanner ? resolvedBannerURL : resolvedPosterURL)) { phase in
                         switch phase {
                         case .success(let image):
-                            if anime.banner.isEmpty {
+                            if !hasWideBanner {
                                 image.resizable().scaledToFill().blur(radius: 26).scaleEffect(1.15)
                             } else {
                                 image.resizable().scaledToFill()
@@ -289,8 +302,8 @@ struct DetailView: View {
                 Spacer()
 
                 HStack(alignment: .bottom, spacing: 28) {
-                    if anime.banner.isEmpty && !anime.poster.isEmpty {
-                        AsyncImage(url: URL(string: anime.poster)) { phase in
+                    if !hasWideBanner && !resolvedPosterURL.isEmpty {
+                        AsyncImage(url: URL(string: resolvedPosterURL)) { phase in
                             switch phase {
                             case .success(let image): image.resizable().scaledToFill()
                             default: RoundedRectangle(cornerRadius: 14).fill(themeManager.current.surface)
@@ -655,22 +668,26 @@ struct DetailView: View {
         } label: {
             HStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
-                    AsyncImage(url: URL(string: thumbnailURL)) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                        case .failure:
-                            episodeThumbnailPlaceholder
-                        case .empty:
-                            episodeThumbnailPlaceholder.overlay {
-                                ProgressView().tint(.white)
+                    Color.clear
+                        .frame(width: episodeThumbWidth)
+                        .frame(minHeight: episodeThumbHeight, maxHeight: .infinity)
+                        .overlay {
+                            AsyncImage(url: URL(string: thumbnailURL)) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image.resizable().scaledToFill()
+                                case .failure:
+                                    episodeThumbnailPlaceholder
+                                case .empty:
+                                    episodeThumbnailPlaceholder.overlay {
+                                        ProgressView().tint(.white)
+                                    }
+                                @unknown default:
+                                    episodeThumbnailPlaceholder
+                                }
                             }
-                        @unknown default:
-                            episodeThumbnailPlaceholder
                         }
-                    }
-                    .frame(width: episodeThumbWidth, height: episodeThumbHeight)
-                    .clipped()
+                        .clipped()
 
                     Text(seasonEpisodeLabel)
                         .font(.system(size: 11, weight: .bold))
@@ -685,10 +702,11 @@ struct DetailView: View {
                             .font(.system(size: 24))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .black.opacity(0.85))
-                            .frame(width: episodeThumbWidth, height: episodeThumbHeight, alignment: .topTrailing)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                             .padding(6)
                     }
                 }
+                .frame(width: episodeThumbWidth)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(episode.number). \(title.isEmpty ? "Episode \(episode.number)" : title)")
@@ -737,6 +755,7 @@ struct DetailView: View {
                 }
                 .padding(12)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(themeManager.current.surface)
             .overlay(
@@ -881,6 +900,13 @@ struct DetailView: View {
     // MARK: - Loading (mirrors DetailActivity.loadAccurateEpisodes)
 
     private func loadAll() async {
+        if anime.banner.isEmpty || hdPosterURL == nil {
+            Task {
+                let art = await KitsuClient.getHDArtwork(for: anime)
+                if let banner = art.banner, !banner.isEmpty { hdBannerURL = banner }
+                if let poster = art.poster, !poster.isEmpty { hdPosterURL = poster }
+            }
+        }
         await loadEpisodes()
         if anime.id > 0 {
             if let relations = try? await AniListClient.getRelations(animeId: anime.id,

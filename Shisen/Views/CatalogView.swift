@@ -23,6 +23,7 @@ struct CatalogView: View {
     @State private var status = "ANY"
     @State private var year = "ANY"
     @State private var selectedAnime: Anime?
+    @State private var activeFilterPopover: String? = nil
 
     private let formats = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"]
     private let sorts = ["POPULARITY_DESC", "TRENDING_DESC", "SCORE_DESC",
@@ -40,10 +41,14 @@ struct CatalogView: View {
         NavigationStack {
             ZStack {
                 themeManager.current.background.ignoresSafeArea()
-                VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
                     #if targetEnvironment(macCatalyst)
+                    Text("Katalog")
+                        .font(.system(size: 36, weight: .heavy))
+                        .padding(.horizontal, 44)
+                        .padding(.top, 76)
+                        .padding(.bottom, 10)
                     filterBar
-                        .padding(.top, 74)
                     #else
                     filterBar
                     #endif
@@ -62,10 +67,20 @@ struct CatalogView: View {
                                     AnimeCardView(anime: anime, width: 210)
                                 }
                                 .buttonStyle(.plain)
+                                .onAppear {
+                                    if anime.id == items.last?.id, hasNextPage, !isLoading {
+                                        Task { await loadMore() }
+                                    }
+                                }
                             }
                         }
                         .padding(.horizontal, 44)
                         .padding(.vertical, 24)
+                        if isLoading && !items.isEmpty {
+                            ProgressView("Memuat lebih banyak…")
+                                .frame(maxWidth: .infinity)
+                                .padding(.bottom, 32)
+                        }
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
@@ -78,6 +93,7 @@ struct CatalogView: View {
                         }
                         .padding(16)
                         #endif
+                        #if !targetEnvironment(macCatalyst)
                         if hasNextPage && !items.isEmpty {
                             Button {
                                 Task { await loadMore() }
@@ -87,17 +103,14 @@ struct CatalogView: View {
                             .buttonStyle(.bordered)
                             .padding(.bottom, 24)
                         }
+                        #endif
                         if isLoading && items.isEmpty {
                             ProgressView().padding(.top, 40)
                         }
                     }
                 }
             }
-            #if targetEnvironment(macCatalyst)
             .toolbar(.hidden, for: .navigationBar)
-            #else
-            .navigationTitle("Katalog")
-            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }
@@ -137,20 +150,91 @@ struct CatalogView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 filterPicker("Format", selection: $format, options: formats)
                 filterPicker("Urutkan", selection: $sort, options: sorts)
                 filterPicker("Musim", selection: $season, options: seasons)
                 filterPicker("Status", selection: $status, options: statuses)
                 filterPicker("Tahun", selection: $year, options: years)
             }
+            #if targetEnvironment(macCatalyst)
+            .padding(.horizontal, 44)
+            .padding(.vertical, 10)
+            #else
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            #endif
         }
     }
 
+    @ViewBuilder
     private func filterPicker(_ label: String, selection: Binding<String>,
                               options: [String]) -> some View {
+        #if targetEnvironment(macCatalyst)
+        let isOpen = Binding<Bool>(
+            get: { activeFilterPopover == label },
+            set: { activeFilterPopover = $0 ? label : nil }
+        )
+        let isCustom = selection.wrappedValue != "ANY" && !(label == "Format" && selection.wrappedValue == "TV") && !(label == "Urutkan" && selection.wrappedValue == "POPULARITY_DESC")
+        Button {
+            activeFilterPopover = label
+        } label: {
+            HStack(spacing: 8) {
+                Text("\(label):")
+                    .foregroundStyle(.secondary)
+                Text(Self.displayLabel(selection.wrappedValue))
+                    .foregroundStyle(.primary)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(
+                isCustom ? themeManager.current.accent.opacity(0.18) : themeManager.current.surface,
+                in: Capsule()
+            )
+            .overlay(
+                Capsule()
+                    .stroke(isCustom ? themeManager.current.accent : Color.primary.opacity(0.12), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: isOpen) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 6)
+                    ForEach(options, id: \.self) { option in
+                        Button {
+                            selection.wrappedValue = option
+                            activeFilterPopover = nil
+                            Task { await reload() }
+                        } label: {
+                            HStack {
+                                Text(Self.displayLabel(option))
+                                Spacer()
+                                if selection.wrappedValue == option {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(themeManager.current.accent)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(8)
+            }
+            .frame(width: 210, height: min(360, CGFloat(options.count) * 38 + 44))
+        }
+        #else
         Menu {
             ForEach(options, id: \.self) { option in
                 Button {
@@ -162,22 +246,14 @@ struct CatalogView: View {
                 }
             }
         } label: {
-            #if targetEnvironment(macCatalyst)
-            Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
-                .font(.system(size: 14, weight: .semibold))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(themeManager.current.surface)
-                .cornerRadius(12)
-            #else
             Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .liquidGlassCapsule(borderOpacity: 0.24)
-            #endif
         }
+        #endif
     }
 
     private func reload() async {
@@ -267,10 +343,20 @@ struct GenreView: View {
                                     AnimeCardView(anime: anime, width: 210)
                                 }
                                 .buttonStyle(.plain)
+                                .onAppear {
+                                    if anime.id == items.last?.id, hasNextPage, !isLoading {
+                                        Task { await loadMore() }
+                                    }
+                                }
                             }
                         }
                         .padding(.horizontal, 44)
                         .padding(.vertical, 24)
+                        if isLoading && !items.isEmpty {
+                            ProgressView("Memuat lebih banyak…")
+                                .frame(maxWidth: .infinity)
+                                .padding(.bottom, 32)
+                        }
                         #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {

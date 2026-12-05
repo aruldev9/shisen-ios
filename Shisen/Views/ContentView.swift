@@ -200,7 +200,7 @@ private enum IOSTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Navigasi utama iOS dengan floating Liquid Glass capsule navbar di bawah layar.
+/// Navigasi utama iOS dengan floating Liquid Glass capsule navbar ala iOS 26.
 private struct IOSLiquidGlassShell: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @State private var selectedTab: IOSTab = .home
@@ -212,29 +212,29 @@ private struct IOSLiquidGlassShell: View {
                 HomeView()
                     .tag(IOSTab.home)
                     .toolbar(.hidden, for: .tabBar)
+                    .contentMargins(.bottom, 82, for: .scrollContent)
                 ScheduleView()
                     .tag(IOSTab.schedule)
                     .toolbar(.hidden, for: .tabBar)
+                    .contentMargins(.bottom, 82, for: .scrollContent)
                 CatalogView()
                     .tag(IOSTab.catalog)
                     .toolbar(.hidden, for: .tabBar)
+                    .contentMargins(.bottom, 82, for: .scrollContent)
                 HistoryView()
                     .tag(IOSTab.history)
                     .toolbar(.hidden, for: .tabBar)
+                    .contentMargins(.bottom, 82, for: .scrollContent)
                 SettingsView()
                     .tag(IOSTab.settings)
                     .toolbar(.hidden, for: .tabBar)
-            }
-            .safeAreaInset(edge: .bottom) {
-                if detailDepth == 0 {
-                    Color.clear.frame(height: 68)
-                }
+                    .contentMargins(.bottom, 82, for: .scrollContent)
             }
 
             if detailDepth == 0 {
                 floatingLiquidGlassBar
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 2)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -251,26 +251,24 @@ private struct IOSLiquidGlassShell: View {
             ForEach(IOSTab.allCases) { tab in
                 let isSelected = selectedTab == tab
                 Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         selectedTab = tab
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    VStack(spacing: 3) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 16, weight: .semibold))
-                        if isSelected {
-                            Text(tab.rawValue)
-                                .font(.system(size: 12, weight: .bold))
-                                .lineLimit(1)
-                        }
+                            .font(.system(size: 17, weight: .semibold))
+                        Text(tab.rawValue)
+                            .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                            .lineLimit(1)
                     }
-                    .foregroundStyle(isSelected ? .white : .white.opacity(0.74))
-                    .padding(.horizontal, isSelected ? 14 : 12)
-                    .padding(.vertical, 11)
+                    .foregroundStyle(isSelected ? .white : .white.opacity(0.68))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
                     .background {
                         if isSelected {
                             Capsule()
-                                .fill(themeManager.current.accent.opacity(0.35))
+                                .fill(themeManager.current.accent.opacity(0.32))
                                 .overlay(
                                     Capsule()
                                         .stroke(.white.opacity(0.35), lineWidth: 1)
@@ -282,8 +280,9 @@ private struct IOSLiquidGlassShell: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(5)
-        .liquidGlassCapsule(borderOpacity: 0.38)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .liquidGlassCapsule(borderOpacity: 0.42)
     }
 }
 

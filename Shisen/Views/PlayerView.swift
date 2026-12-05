@@ -1216,7 +1216,7 @@ struct PlayerView: View {
             .accessibilityLabel("Kunci kontrol video")
 
             Button {
-                UIApplication.shared.sendAction(NSSelectorFromString("toggleFullScreen:"), to: nil, from: nil, for: nil)
+                toggleMacFullscreen()
             } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 16, weight: .semibold))
@@ -1555,6 +1555,14 @@ struct PlayerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .help(label)
+    }
+
+    private func toggleMacFullscreen() {
+        guard let nsAppClass = NSClassFromString("NSApplication") as? NSObject.Type,
+              let sharedApp = nsAppClass.value(forKey: "sharedApplication") as? NSObject else { return }
+        let targetWindow = (sharedApp.value(forKey: "keyWindow") as? NSObject)
+            ?? (sharedApp.value(forKey: "windows") as? [NSObject])?.first
+        targetWindow?.perform(NSSelectorFromString("toggleFullScreen:"), with: nil)
     }
     #endif
 

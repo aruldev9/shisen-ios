@@ -28,6 +28,25 @@ enum KitsuClient {
 
     private static let pageSize = 20
 
+    /// Ambil poster & banner HD (coverImage.original / posterImage.original) dari Kitsu
+    /// sebagai cadangan ketika AniList tidak menyediakan banner atau dibuka dari riwayat.
+    static func getHDArtwork(for anime: Anime) async -> (poster: String?, banner: String?) {
+        guard let kitsuID = try? await resolveKitsuAnimeID(for: anime),
+              let url = try? makeURL(path: "/anime/\(kitsuID)", query: [
+                  URLQueryItem(name: "fields[anime]", value: "posterImage,coverImage")
+              ]),
+              let response = try? await getJSON(url.absoluteString),
+              let data = response["data"] as? [String: Any],
+              let attributes = data["attributes"] as? [String: Any] else {
+            return (nil, nil)
+        }
+        let posterObj = attributes["posterImage"] as? [String: Any] ?? [:]
+        let coverObj = attributes["coverImage"] as? [String: Any] ?? [:]
+        let hdPoster = (posterObj["original"] as? String) ?? (posterObj["large"] as? String)
+        let hdBanner = (coverObj["original"] as? String) ?? (coverObj["large"] as? String)
+        return (hdPoster, hdBanner)
+    }
+
     /// Ambil metadata episode dari Kitsu per halaman (20 episode/halaman).
     /// `onPage` dipanggil di MainActor setiap kali satu halaman selesai,
     /// supaya pemanggil bisa menampilkan still/judul halaman itu langsung

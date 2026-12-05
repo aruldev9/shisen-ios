@@ -65,35 +65,19 @@ struct HomeView: View {
                 }
                 .refreshable { await loadAll() }
             }
-            .navigationTitle("Shisen")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSearch = true } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .liquidGlassCircle()
-                    }
-                    .buttonStyle(.plain)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showFavorites = true } label: {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .liquidGlassCircle()
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }
             .navigationDestination(isPresented: $showSearch) { SearchView() }
             .navigationDestination(isPresented: $showFavorites) { FavoritesView() }
             .task { if nowAiring.isEmpty { await loadAll() } }
+            .onReceive(heroTimer) { _ in
+                guard heroItems.count > 1, selectedAnime == nil else { return }
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    heroIndex = (heroIndex + 1) % heroItems.count
+                }
+            }
         }
     }
 
@@ -129,6 +113,29 @@ struct HomeView: View {
             .cornerRadius(22)
 
             VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Spacer()
+                    Button { showSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle()
+                    }
+                    .buttonStyle(.plain)
+
+                    Button { showFavorites = true } label: {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle()
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
                 Text(anime.displayTitle)
                     .font(.system(size: 21, weight: .heavy))
                     .foregroundStyle(.white)
@@ -285,12 +292,9 @@ struct MacHomeView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var selectedAnime: Anime?
+    @State private var heroItems: [Anime] = []
     @State private var heroIndex = 0
-
-    private var heroItems: [Anime] {
-        let source = trending.isEmpty ? nowAiring : trending
-        return Array(source.prefix(6))
-    }
+    private let heroTimer = Timer.publish(every: 6.5, on: .main, in: .common).autoconnect()
 
     private var featured: Anime? {
         guard !heroItems.isEmpty else { return nil }
@@ -352,6 +356,12 @@ struct MacHomeView: View {
                 DetailView(anime: anime)
             }
             .task { if nowAiring.isEmpty { await loadAll() } }
+            .onReceive(heroTimer) { _ in
+                guard heroItems.count > 1, selectedAnime == nil else { return }
+                withAnimation(.easeInOut(duration: 0.45)) {
+                    heroIndex = (heroIndex + 1) % heroItems.count
+                }
+            }
         }
     }
 
@@ -387,6 +397,29 @@ struct MacHomeView: View {
             .cornerRadius(22)
 
             VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Spacer()
+                    Button { showSearch = true } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle()
+                    }
+                    .buttonStyle(.plain)
+
+                    Button { showFavorites = true } label: {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCircle()
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
                 Text(anime.displayTitle)
                     .font(.system(size: 21, weight: .heavy))
                     .foregroundStyle(.white)
@@ -462,6 +495,7 @@ struct MacHomeView: View {
                             Rectangle().fill(themeManager.current.surface)
                         }
                     }
+                    .id(anime.id)
                 }
                 .clipped()
 
@@ -708,11 +742,21 @@ struct MacHomeView: View {
             masihTayang = settings.filterSafe(airingResult.items)
             trending = settings.filterSafe(trendResult.items)
             popular = settings.filterSafe(popResult.items)
+            rebuildRandomHeroPool()
         } catch {
             if error is CancellationError
                 || (error as? URLError)?.code == .cancelled { return }
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func rebuildRandomHeroPool() {
+        var seen = Set<Int>()
+        let combined = (trending + popular + masihTayang).filter { seen.insert($0.id).inserted }
+        let withBanner = combined.filter { !$0.banner.isEmpty }
+        let pool = withBanner.isEmpty ? combined : withBanner
+        heroItems = Array(pool.shuffled().prefix(7))
+        heroIndex = 0
     }
 }
 #endif
