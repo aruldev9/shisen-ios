@@ -50,18 +50,24 @@ jobs:
 
       - name: Build macOS (Catalyst, unsigned)
         # Versi macOS (Mac Catalyst) dari target iOS yang sama — tampilannya
-        # desktop (sidebar, lihat ContentView), bukan tampilan HP. Build ini
-        # tidak boleh menggagalkan rilis iOS bila Catalyst bermasalah:
-        # continue-on-error, dan langkah rilis di bawah melewatkan file DMG
-        # yang tidak ada (fail_on_unmatched_files default false).
+        # desktop (sidebar, lihat ContentView), bukan tampilan HP.
+        # -scheme WAJIB: tanpa scheme, xcodebuild mengabaikan -destination
+        # dan build berjalan sebagai aplikasi macOS biasa (tanpa UIKit),
+        # sehingga gagal compile dan hanya menghasilkan kerangka .app kosong.
+        # ARCHS arm64+x86_64 + ONLY_ACTIVE_ARCH=NO = binary Universal.
+        # Build ini tidak boleh menggagalkan rilis iOS bila Catalyst
+        # bermasalah: continue-on-error, dan langkah Package DMG di bawah
+        # tidak akan membuat DMG palsu bila executable tidak ada.
         continue-on-error: true
         run: |
           xcodebuild -project Shisen.xcodeproj \
-            -target Shisen \
+            -scheme Shisen \
             -configuration Release \
-            -destination 'platform=macOS,arch=arm64,variant=Mac Catalyst' \
+            -destination 'platform=macOS,variant=Mac Catalyst' \
             CONFIGURATION_BUILD_DIR="$PWD/build-output-mac" \
             SDKROOT=macosx \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -70,8 +76,17 @@ jobs:
       - name: Package DMG
         continue-on-error: true
         run: |
+          APP="build-output-mac/Shisen.app"
+          EXE="$APP/Contents/MacOS/Shisen"
+          if [ ! -x "$EXE" ]; then
+            echo "::error::Catalyst build produced no executable at $EXE — skipping DMG (no fake DMG will be published)"
+            ls -R "$APP" || true
+            exit 0
+          fi
+          echo "Executable architectures:"
+          lipo -info "$EXE"
           mkdir -p dmg-staging
-          cp -r "build-output-mac/Shisen.app" dmg-staging/
+          cp -r "$APP" dmg-staging/
           ln -s /Applications dmg-staging/Applications
           hdiutil create -volname "Shisen" -srcfolder dmg-staging -ov -format UDZO "Shisen-macOS.dmg"
           ls -lh Shisen-macOS.dmg
