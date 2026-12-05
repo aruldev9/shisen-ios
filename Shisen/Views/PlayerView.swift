@@ -699,7 +699,10 @@ private final class PlayerPictureInPictureManager: NSObject, ObservableObject, A
         guard isSupported, attachedPlayerLayer !== playerLayer, !isActive else { return }
         possibleObservation = nil
         attachedPlayerLayer = playerLayer
-        let controller = AVPictureInPictureController(playerLayer: playerLayer)
+        guard let controller = AVPictureInPictureController(playerLayer: playerLayer) else {
+            isSupported = false
+            return
+        }
         controller.delegate = self
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         self.controller = controller
@@ -717,23 +720,37 @@ private final class PlayerPictureInPictureManager: NSObject, ObservableObject, A
         controller?.startPictureInPicture()
     }
 
-    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-        isActive = true
+    nonisolated func pictureInPictureControllerDidStartPictureInPicture(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) {
+        Task { @MainActor [weak self] in self?.isActive = true }
     }
 
-    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-        isActive = false
-        isPossible = pictureInPictureController.isPictureInPicturePossible
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isActive = false
+            self.isPossible = self.controller?.isPictureInPicturePossible ?? false
+        }
     }
 
-    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
-                                    failedToStartPictureInPictureWithError error: Error) {
-        isActive = false
-        isPossible = pictureInPictureController.isPictureInPicturePossible
+    nonisolated func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        failedToStartPictureInPictureWithError error: Error
+    ) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isActive = false
+            self.isPossible = self.controller?.isPictureInPicturePossible ?? false
+        }
     }
 
-    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
-                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+    nonisolated func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+    ) {
         completionHandler(true)
     }
 }
