@@ -97,12 +97,6 @@ shisen-ios/
 | Lewati opening/ending | AniSkip |
 | Subtitle | SubtitleService + Smart Merge |
 
-## Build otomatis
-
-Setiap push ke `main` memicu GitHub Actions (`macos-15`) yang me-build `.ipa` unsigned dan mengunggahnya sebagai artifact **Shisen-unsigned-ipa**.
-
-Setiap push tag `v*` (mis. `v1.2.5-beta.4`) juga melampirkan `.ipa` ke halaman [Releases](../../releases). Setiap perbaikan bug memakai nomor versi baru — tag lama tidak dipakai ulang.
-
 ## Lisensi
 
 GPL-3.0 — lihat [LICENSE](LICENSE).
