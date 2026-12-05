@@ -983,8 +983,12 @@ struct PlayerView: View {
                 if !viewModel.subtitleText.isEmpty {
                     #if targetEnvironment(macCatalyst)
                     let subSize = CGFloat(settings.subtitleFontSize) * 1.35
+                    let subPositionRatio = (controlsVisible && !isVideoLocked)
+                        ? min(settings.subtitleVerticalPosition, 0.74)
+                        : settings.subtitleVerticalPosition
                     #else
                     let subSize = CGFloat(settings.subtitleFontSize)
+                    let subPositionRatio = settings.subtitleVerticalPosition
                     #endif
                     Text(viewModel.subtitleText)
                         .font(.system(size: subSize, weight: .semibold))
@@ -996,7 +1000,7 @@ struct PlayerView: View {
                         .cornerRadius(6)
                         .frame(maxWidth: max(0, stageSize.width - 48))
                         .position(x: stageOrigin.x + stageSize.width / 2,
-                                  y: stageOrigin.y + stageSize.height * settings.subtitleVerticalPosition)
+                                  y: stageOrigin.y + stageSize.height * subPositionRatio)
                         .allowsHitTesting(false)
                 }
 
