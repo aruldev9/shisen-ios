@@ -3,6 +3,7 @@
 // Ported from: android/app/src/main/java/id/shisen/app/ui/home/MainActivity.java
 
 import SwiftUI
+import Combine
 
 /// Home feed. Mirrors MainActivity's sections:
 /// "Sekarang" (current season), "Sedang Tayang" (airing dual lane),
@@ -72,12 +73,6 @@ struct HomeView: View {
             .navigationDestination(isPresented: $showSearch) { SearchView() }
             .navigationDestination(isPresented: $showFavorites) { FavoritesView() }
             .task { if nowAiring.isEmpty { await loadAll() } }
-            .onReceive(heroTimer) { _ in
-                guard heroItems.count > 1, selectedAnime == nil else { return }
-                withAnimation(.easeInOut(duration: 0.45)) {
-                    heroIndex = (heroIndex + 1) % heroItems.count
-                }
-            }
         }
     }
 

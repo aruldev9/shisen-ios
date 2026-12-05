@@ -911,6 +911,45 @@ struct PlayerView: View {
                 Spacer()
             }
             .padding(.vertical, 20)
+
+            // Tombol tutup saja saat loading agar judul & episode di tengah tidak bertumpuk kontrol
+            #if targetEnvironment(macCatalyst)
+            VStack {
+                HStack {
+                    Spacer()
+                    Button { closePlayer() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .background(.black.opacity(0.55), in: Circle())
+                            .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.escape, modifiers: [])
+                }
+                .padding(.top, 26)
+                .padding(.trailing, 36)
+                Spacer()
+            }
+            #else
+            VStack {
+                HStack {
+                    Button { closePlayer() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .liquidGlassCircle()
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+                .padding(.top, 16)
+                .padding(.leading, 20)
+                Spacer()
+            }
+            #endif
         }
         .clipped()
     }
@@ -950,10 +989,9 @@ struct PlayerView: View {
                 if viewModel.isLoading || viewModel.isPreparingPlayback {
                     loadingBackdrop
                         .frame(width: stageSize.width, height: stageSize.height)
-                        .allowsHitTesting(false)
                 }
 
-                if controlsVisible && !isVideoLocked {
+                if controlsVisible && !isVideoLocked && !viewModel.isLoading && !viewModel.isPreparingPlayback {
                     controlsOverlay
                         .frame(width: stageSize.width, height: stageSize.height)
                         .transition(.opacity)
