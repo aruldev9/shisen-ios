@@ -243,10 +243,23 @@ lines.append(f"\t\t\t\t{target_uuid} /* Shisen */,")
 lines.append("\t\t\t); };")
 
 # --- Build configurations ----------------------------------------------
+def fmt_setting(value):
+    # Tuple/list values must be rendered as a real plist array:
+    # ("$(inherited)", "@executable_path/Frameworks")
+    # (NOT Python's repr, which wraps items in single quotes — invalid plist.)
+    if isinstance(value, (tuple, list)):
+        return "(" + ", ".join(fmt_setting(v) for v in value) + ")"
+    return value
+
+
 def build_config(uuid, name, settings, comment):
     lines.append(f"\t\t{uuid} /* {name} */ = {{isa = XCBuildConfiguration; buildSettings = {{")
     for key, value in settings.items():
-        lines.append(f"\t\t\t\t{key} = {value};")
+        # An empty value would render as `KEY = ;` — invalid plist.
+        # Real Xcode omits such keys (e.g. no SWIFT_ACTIVE_COMPILATION_CONDITIONS in Release).
+        if value == "":
+            continue
+        lines.append(f"\t\t\t\t{key} = {fmt_setting(value)};")
     lines.append("\t\t\t};")
     lines.append(f"\t\t\tname = {name}; }};")
 
@@ -264,6 +277,7 @@ common_target = {
     "MARKETING_VERSION": "1.2.5",
     "PRODUCT_BUNDLE_IDENTIFIER": "id.shisen.app",
     "PRODUCT_NAME": "\"$(TARGET_NAME)\"",
+    "SUPPORTS_MACCATALYST": "YES",
     "SWIFT_EMBED_LIBRARIES_WITH_INSTALL": "YES",
     "SWIFT_VERSION": "5.0",
     "TARGETED_DEVICE_FAMILY": "\"1,2\"",
