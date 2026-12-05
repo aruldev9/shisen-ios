@@ -849,32 +849,45 @@ struct PlayerView: View {
     /// layar hitam. Hilang sendiri begitu video mulai diputar.
     private var loadingBackdrop: some View {
         ZStack {
-            AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
-                switch phase {
-                case .success(let image): image.resizable().scaledToFill()
-                default: Color(red: 0.07, green: 0.07, blue: 0.11)
+            Color.clear
+                .overlay {
+                    AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: Color(red: 0.07, green: 0.07, blue: 0.11)
+                        }
+                    }
                 }
-            }
-            LinearGradient(colors: [.black.opacity(0.3), .black.opacity(0.8)],
+                .clipped()
+            LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.84)],
                            startPoint: .top, endPoint: .bottom)
             VStack(spacing: 10) {
                 Spacer()
+                #if targetEnvironment(macCatalyst)
+                let titleSize: CGFloat = 32
+                let epTitleSize: CGFloat = 20
+                let epNumSize: CGFloat = 16
+                #else
+                let titleSize: CGFloat = 24
+                let epTitleSize: CGFloat = 17
+                let epNumSize: CGFloat = 14
+                #endif
                 Text(anime.displayTitle)
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.system(size: titleSize, weight: .bold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .padding(.horizontal, 24)
                 if !currentEpisodeTitle.isEmpty {
                     Text(currentEpisodeTitle)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: epTitleSize, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.95))
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .padding(.horizontal, 24)
                 }
                 Text("Episode \(viewModel.currentEpisode.number)")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: epNumSize, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
                 ProgressView().tint(.white).scaleEffect(1.2)
                 Text(viewModel.currentServerName.isEmpty
@@ -968,15 +981,20 @@ struct PlayerView: View {
                 }
 
                 if !viewModel.subtitleText.isEmpty {
+                    #if targetEnvironment(macCatalyst)
+                    let subSize = CGFloat(settings.subtitleFontSize) * 1.35
+                    #else
+                    let subSize = CGFloat(settings.subtitleFontSize)
+                    #endif
                     Text(viewModel.subtitleText)
-                        .font(.system(size: CGFloat(settings.subtitleFontSize), weight: .semibold))
+                        .font(.system(size: subSize, weight: .semibold))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
                         .background(settings.subtitleBackgroundEnabled ? .black.opacity(0.65) : .clear)
                         .cornerRadius(6)
-                        .frame(maxWidth: max(0, stageSize.width - 32))
+                        .frame(maxWidth: max(0, stageSize.width - 48))
                         .position(x: stageOrigin.x + stageSize.width / 2,
                                   y: stageOrigin.y + stageSize.height * settings.subtitleVerticalPosition)
                         .allowsHitTesting(false)
@@ -1080,11 +1098,15 @@ struct PlayerView: View {
         .onDisappear {
             hideControlsTask?.cancel()
             gestureHUDTask?.cancel()
+            #if !targetEnvironment(macCatalyst)
             InterfaceOrientationManager.set(.portrait)
+            #endif
         }
         .onAppear {
             migrateVideoScalingMode()
+            #if !targetEnvironment(macCatalyst)
             InterfaceOrientationManager.set(.landscape)
+            #endif
         }
         .interactiveDismissDisabled()
         .toolbar(.hidden, for: .navigationBar)
@@ -1094,6 +1116,28 @@ struct PlayerView: View {
     // MARK: - Controls
 
     private var controlsOverlay: some View {
+        #if targetEnvironment(macCatalyst)
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.75), location: 0),
+                    .init(color: .clear, location: 0.28),
+                    .init(color: .clear, location: 0.62),
+                    .init(color: .black.opacity(0.86), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom)
+                .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                macTopBar
+                Spacer(minLength: 0)
+                macBottomDock
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 20)
+        }
+        #else
         ZStack {
             LinearGradient(
                 stops: [
@@ -1116,7 +1160,135 @@ struct PlayerView: View {
             .padding(.horizontal, 44)
             .padding(.vertical, 10)
         }
+        #endif
     }
+
+    #if targetEnvironment(macCatalyst)
+    private var macTopBar: some View {
+        HStack(spacing: 14) {
+            Button { closePlayer() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.escape, modifiers: [])
+            .accessibilityLabel("Tutup player")
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(anime.displayTitle)
+                    .font(.system(size: 18, weight: .bold))
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                let epSub = currentEpisodeTitle.isEmpty
+                    ? "Episode \(viewModel.currentEpisode.number)"
+                    : "Episode \(viewModel.currentEpisode.number) — \(currentEpisodeTitle)"
+                Text(epSub + (viewModel.currentServerName.isEmpty ? "" : " • \(viewModel.currentServerName)"))
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(action: lockVideoControls) {
+                Image(systemName: "lock.open.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Kunci kontrol video")
+
+            if pictureInPictureController.isSupported {
+                Button {
+                    pictureInPictureController.start()
+                } label: {
+                    Image(systemName: "pip.enter")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(pictureInPictureController.isPossible ? 1 : 0.45))
+                        .frame(width: 44, height: 44)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(!pictureInPictureController.isPossible)
+                .accessibilityLabel("Mulai Picture in Picture")
+            }
+        }
+    }
+
+    private var macBottomDock: some View {
+        VStack(spacing: 12) {
+            timelineControls
+            HStack(spacing: 14) {
+                Button { viewModel.togglePlayPause() } label: {
+                    Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 46, height: 46)
+                        .background(.white, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.space, modifiers: [])
+                .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
+
+                Button { viewModel.seekBy(-10) } label: {
+                    Image(systemName: "gobackward.10")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(.black.opacity(0.52), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .accessibilityLabel("Mundur 10 detik")
+
+                Button { viewModel.seekBy(10) } label: {
+                    Image(systemName: "goforward.10")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 42, height: 42)
+                        .background(.black.opacity(0.52), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .accessibilityLabel("Maju 10 detik")
+
+                if viewModel.hasNextEpisode {
+                    Button { viewModel.playNextEpisode() } label: {
+                        Label("Ep Berikutnya", systemImage: "forward.end.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
+                            .background(.white.opacity(0.18), in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
+                videoScalingMenu
+                sourceMenu
+                speedMenu
+                subtitleMenu
+                episodeMenu
+            }
+        }
+        .padding(16)
+        .background(.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(.white.opacity(0.12), lineWidth: 1)
+        )
+    }
+    #endif
 
     private var playbackControls: some View {
         HStack(spacing: 44) {

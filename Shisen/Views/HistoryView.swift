@@ -29,6 +29,83 @@ struct HistoryView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
+                    #if targetEnvironment(macCatalyst)
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16)],
+                                  spacing: 16) {
+                            ForEach(entries, id: \.slug) { entry in
+                                HStack(spacing: 14) {
+                                    Button {
+                                        var anime = Anime()
+                                        anime.slug = entry.slug
+                                        anime.title = entry.title
+                                        anime.poster = entry.poster
+                                        anime.lastPlayedEp = entry.lastEp
+                                        anime.lastPlayedProgressMs = entry.progressMs
+                                        selectedAnime = anime
+                                    } label: {
+                                        HStack(spacing: 14) {
+                                            Color.clear
+                                                .frame(width: 82, height: 116)
+                                                .overlay {
+                                                    AsyncImage(url: URL(string: entry.poster)) { phase in
+                                                        switch phase {
+                                                        case .success(let image): image.resizable().scaledToFill()
+                                                        default:
+                                                            RoundedRectangle(cornerRadius: 8)
+                                                                .fill(themeManager.current.background)
+                                                        }
+                                                    }
+                                                }
+                                                .clipped()
+                                                .cornerRadius(8)
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                Text(entry.title)
+                                                    .font(.system(size: 16, weight: .bold))
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.leading)
+                                                    .foregroundStyle(.primary)
+                                                Text("Episode \(entry.lastEp)")
+                                                    .font(.system(size: 13, weight: .semibold))
+                                                    .foregroundStyle(themeManager.current.accent)
+                                                if entry.durationMs > 0 {
+                                                    ProgressView(value: Double(entry.progressMs),
+                                                                 total: Double(entry.durationMs))
+                                                        .tint(themeManager.current.accent)
+                                                }
+                                                Text(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                                    .font(.system(size: 12))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer(minLength: 0)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        store.deleteHistory(slug: entry.slug)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(.secondary)
+                                            .padding(8)
+                                            .background(Color.primary.opacity(0.06), in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Hapus riwayat")
+                                }
+                                .padding(12)
+                                .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 20)
+                    }
+                    #else
                     List {
                         ForEach(entries, id: \.slug) { entry in
                             Button {
@@ -80,6 +157,7 @@ struct HistoryView: View {
                         }
                     }
                     .listStyle(.plain)
+                    #endif
                 }
             }
             .navigationTitle("Riwayat")
@@ -127,6 +205,31 @@ struct FavoritesView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
+                        #if targetEnvironment(macCatalyst)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
+                                  spacing: 24) {
+                            ForEach(entries, id: \.slug) { entry in
+                                Button {
+                                    var anime = Anime()
+                                    anime.slug = entry.slug
+                                    anime.title = entry.title
+                                    anime.poster = entry.poster
+                                    selectedAnime = anime
+                                } label: {
+                                    AnimeCardView(anime: {
+                                        var a = Anime()
+                                        a.slug = entry.slug
+                                        a.title = entry.title
+                                        a.poster = entry.poster
+                                        return a
+                                    }(), width: 175)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 20)
+                        #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
                             ForEach(entries, id: \.slug) { entry in
@@ -149,6 +252,7 @@ struct FavoritesView: View {
                             }
                         }
                         .padding(16)
+                        #endif
                     }
                 }
             }

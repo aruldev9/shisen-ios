@@ -39,6 +39,35 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            #if targetEnvironment(macCatalyst)
+            ZStack {
+                themeManager.current.background.ignoresSafeArea()
+                Form {
+                    themeSection
+                    subtitleSection
+                    aiSubtitleSection
+                    geminiAPIKeySection
+                    omdbAPIKeySection
+                    geminiModelSection
+                    geminiPromptSection
+                    playerSection
+                    contentSection
+                    streamSection
+                    aboutSection
+                }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .frame(maxWidth: 780)
+                .frame(maxWidth: .infinity)
+            }
+            .navigationTitle("Pengaturan")
+            .onAppear(perform: refreshGeminiKeyStatus)
+            .alert("API Key", isPresented: $showGeminiAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(geminiAlertMessage)
+            }
+            #else
             Form {
                 themeSection
                 subtitleSection
@@ -66,6 +95,7 @@ struct SettingsView: View {
             } message: {
                 Text(geminiAlertMessage)
             }
+            #endif
         }
     }
 

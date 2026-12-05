@@ -20,10 +20,14 @@ struct SearchView: View {
         ZStack {
             themeManager.current.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16))
                         .foregroundStyle(.secondary)
                     TextField("Cari anime…", text: $query)
+                        #if targetEnvironment(macCatalyst)
+                        .font(.system(size: 16))
+                        #endif
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onChange(of: query) { _, newValue in
@@ -39,12 +43,28 @@ struct SearchView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+                #if targetEnvironment(macCatalyst)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .background(themeManager.current.surface)
+                .cornerRadius(14)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                )
+                .frame(maxWidth: 720)
+                .padding(.horizontal, 32)
+                .padding(.top, 20)
+                .padding(.bottom, 12)
+                #else
                 .padding(10)
                 .background(themeManager.current.surface)
                 .cornerRadius(12)
                 .padding(16)
+                #endif
                 if isSearching {
                     ProgressView().padding(.top, 24)
                 } else if results.isEmpty && !query.isEmpty {
@@ -54,6 +74,19 @@ struct SearchView: View {
                         .padding(.top, 24)
                 } else {
                     ScrollView {
+                        #if targetEnvironment(macCatalyst)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
+                                  spacing: 24) {
+                            ForEach(results) { anime in
+                                Button { selectedAnime = anime } label: {
+                                    AnimeCardView(anime: anime, width: 175)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 16)
+                        #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
                             ForEach(results) { anime in
@@ -64,6 +97,7 @@ struct SearchView: View {
                             }
                         }
                         .padding(16)
+                        #endif
                     }
                 }
                 Spacer()

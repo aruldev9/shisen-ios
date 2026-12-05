@@ -49,6 +49,19 @@ struct CatalogView: View {
                             .padding()
                     }
                     ScrollView {
+                        #if targetEnvironment(macCatalyst)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
+                                  spacing: 24) {
+                            ForEach(items) { anime in
+                                Button { selectedAnime = anime } label: {
+                                    AnimeCardView(anime: anime, width: 175)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 20)
+                        #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
                             ForEach(items) { anime in
@@ -59,6 +72,7 @@ struct CatalogView: View {
                             }
                         }
                         .padding(16)
+                        #endif
                         if hasNextPage && !items.isEmpty {
                             Button {
                                 Task { await loadMore() }
@@ -139,12 +153,21 @@ struct CatalogView: View {
                 }
             }
         } label: {
+            #if targetEnvironment(macCatalyst)
+            Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
+                .font(.system(size: 14, weight: .semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(themeManager.current.surface)
+                .cornerRadius(12)
+            #else
             Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(themeManager.current.surface)
                 .cornerRadius(14)
+            #endif
         }
     }
 
@@ -227,6 +250,19 @@ struct GenreView: View {
                     .navigationTitle("Genre")
                 } else {
                     ScrollView {
+                        #if targetEnvironment(macCatalyst)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 20)],
+                                  spacing: 24) {
+                            ForEach(items) { anime in
+                                Button { selectedAnime = anime } label: {
+                                    AnimeCardView(anime: anime, width: 175)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 20)
+                        #else
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)],
                                   spacing: 16) {
                             ForEach(items) { anime in
@@ -237,6 +273,7 @@ struct GenreView: View {
                             }
                         }
                         .padding(16)
+                        #endif
                         if hasNextPage && !items.isEmpty {
                             Button { Task { await loadMore() } } label: {
                                 if isLoading { ProgressView() } else { Text("Muat Lebih Banyak") }

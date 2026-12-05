@@ -160,7 +160,7 @@ struct DetailView: View {
     /// di iPhone memakai lebar layar penuh.
     private func detailContentWidth(for available: CGFloat) -> CGFloat {
         #if targetEnvironment(macCatalyst)
-        return min(available, 1100)
+        return min(available, 1280)
         #else
         return available
         #endif
@@ -171,7 +171,8 @@ struct DetailView: View {
     private var synopsisSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(translatedSynopsis ?? HTMLHelper.cleanSynopsis(anime.synopsis))
-                .font(.system(size: 14))
+                .font(.system(size: episodeBodyFontSize + 1))
+                .lineSpacing(3)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -207,6 +208,129 @@ struct DetailView: View {
     }
 
     private var bannerSection: some View {
+        #if targetEnvironment(macCatalyst)
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 340)
+                .overlay {
+                    AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: Rectangle().fill(themeManager.current.surface)
+                        }
+                    }
+                }
+                .clipped()
+
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.1),
+                    .init(color: themeManager.current.background.opacity(0.75), location: 0.72),
+                    .init(color: themeManager.current.background, location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: 340)
+
+            HStack(alignment: .bottom, spacing: 24) {
+                Color.clear
+                    .frame(width: 156, height: 222)
+                    .overlay {
+                        AsyncImage(url: URL(string: anime.poster)) { phase in
+                            switch phase {
+                            case .success(let image): image.resizable().scaledToFill()
+                            default: RoundedRectangle(cornerRadius: 12).fill(themeManager.current.surface)
+                            }
+                        }
+                    }
+                    .clipped()
+                    .cornerRadius(12)
+                    .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(anime.displayTitle)
+                        .font(.system(size: 32, weight: .heavy))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+
+                    if !anime.secondaryEnglishTitle.isEmpty {
+                        Text(anime.secondaryEnglishTitle)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    HStack(spacing: 12) {
+                        if anime.score > 0 {
+                            Label(String(format: "%.1f / 10", anime.scoreOutOfTen),
+                                  systemImage: "star.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.yellow)
+                        }
+                        if anime.year > 0 {
+                            Text("\(anime.season.capitalized) \(anime.year)")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        if !anime.format.isEmpty { metaChip(anime.format) }
+                        if !anime.status.isEmpty { metaChip(anime.status) }
+                        if anime.episodesCount > 0 { metaChip("\(anime.episodesCount) Episode") }
+                        if !anime.studio.isEmpty { metaChip(anime.studio) }
+                    }
+
+                    HStack(spacing: 12) {
+                        if !episodes.isEmpty {
+                            Button {
+                                let resumeEp = max(1, anime.lastPlayedEp)
+                                let idx = episodes.firstIndex(where: { $0.number == resumeEp }) ?? 0
+                                let playerEpisodes = episodes.map { ep in
+                                    var copy = ep
+                                    if let translated = translatedEpisodeTitles[ep.id],
+                                       !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        copy.title = translated
+                                    }
+                                    return copy
+                                }
+                                playerSelection = PlayerSelection(episodes: playerEpisodes, startIndex: idx)
+                            } label: {
+                                Label(anime.lastPlayedEp > 0 ? "Lanjutkan Ep \(anime.lastPlayedEp)" : "Putar Episode 1",
+                                      systemImage: "play.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 24)
+                                    .padding(.vertical, 11)
+                                    .background(.white, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            store.toggleBookmark(anime)
+                            isBookmarked = store.isBookmarked(slug: anime.storageKey)
+                        } label: {
+                            Label(isBookmarked ? "Di Favorit" : "Tambah Favorit",
+                                  systemImage: isBookmarked ? "heart.fill" : "heart")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(isBookmarked ? themeManager.current.accent : .primary)
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 11)
+                                .background(themeManager.current.surface, in: Capsule())
+                                .overlay(Capsule().stroke(Color.primary.opacity(0.14), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(.bottom, 6)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 16)
+        }
+        .frame(maxWidth: .infinity)
+        #else
         ZStack(alignment: .bottomLeading) {
             AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
                 switch phase {
@@ -250,10 +374,18 @@ struct DetailView: View {
             .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity)
+        #endif
     }
 
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 4) {
+            #if targetEnvironment(macCatalyst)
+            if let nextDate = anime.nextAiringDate, anime.nextAiringEpisode > 0 {
+                Text("Episode \(anime.nextAiringEpisode) tayang \(nextDate.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(themeManager.current.accent)
+            }
+            #else
             Text(anime.displayTitle)
                 .font(.system(size: 20, weight: .bold))
             if !anime.secondaryEnglishTitle.isEmpty {
@@ -272,6 +404,7 @@ struct DetailView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(themeManager.current.accent)
             }
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
@@ -384,12 +517,21 @@ struct DetailView: View {
                     .padding(.horizontal, 16)
                 }
             }
+            #if targetEnvironment(macCatalyst)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 460), spacing: 14)], spacing: 14) {
+                ForEach(displayedEpisodes) { episode in
+                    episodeListRow(episode)
+                }
+            }
+            .padding(.horizontal, 16)
+            #else
             LazyVStack(spacing: 8) {
                 ForEach(displayedEpisodes) { episode in
                     episodeListRow(episode)
                 }
             }
             .padding(.horizontal, 16)
+            #endif
         }
     }
 
@@ -538,7 +680,14 @@ struct DetailView: View {
     }
 
     private func relationSection(title: String, items: [Anime]) -> some View {
-        AnimeLaneView(title: title, items: items, titleOverrides: translatedRelationTitles) { anime in
+        #if targetEnvironment(macCatalyst)
+        let cardW: CGFloat = 165
+        #else
+        let cardW: CGFloat = 110
+        #endif
+        return AnimeLaneView(title: title, items: items,
+                             titleOverrides: translatedRelationTitles,
+                             cardWidth: cardW) { anime in
             selectedRelation = anime
         }
     }

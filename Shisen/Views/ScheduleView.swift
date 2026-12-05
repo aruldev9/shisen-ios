@@ -24,12 +24,23 @@ struct ScheduleView: View {
                 themeManager.current.background.ignoresSafeArea()
                 VStack(spacing: 0) {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             ForEach(days.indices, id: \.self) { idx in
                                 Button {
                                     selectedDay = idx
                                     Task { await loadDay() }
                                 } label: {
+                                    #if targetEnvironment(macCatalyst)
+                                    Text(days[idx])
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 10)
+                                        .background(selectedDay == idx
+                                                    ? themeManager.current.accent
+                                                    : themeManager.current.surface)
+                                        .foregroundStyle(selectedDay == idx ? .white : .primary)
+                                        .cornerRadius(12)
+                                    #else
                                     Text(days[idx])
                                         .font(.system(size: 13, weight: .semibold))
                                         .padding(.horizontal, 14)
@@ -39,13 +50,24 @@ struct ScheduleView: View {
                                                     : themeManager.current.surface)
                                         .foregroundStyle(selectedDay == idx ? .white : .primary)
                                         .cornerRadius(16)
+                                    #endif
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
+                        #if targetEnvironment(macCatalyst)
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 14)
+                        #else
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
+                        #endif
                     }
+                    #if targetEnvironment(macCatalyst)
+                    .frame(height: 68)
+                    #else
                     .frame(height: 56)
+                    #endif
                     if isLoading {
                         ProgressView().padding(.top, 40)
                     } else if let errorMessage {
@@ -59,6 +81,57 @@ struct ScheduleView: View {
                             .foregroundStyle(.secondary)
                             .padding(.top, 40)
                     } else {
+                        #if targetEnvironment(macCatalyst)
+                        ScrollView {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 16)],
+                                      spacing: 16) {
+                                ForEach(entries) { entry in
+                                    Button { selectedAnime = entry.anime } label: {
+                                        HStack(spacing: 14) {
+                                            Color.clear
+                                                .frame(width: 74, height: 106)
+                                                .overlay {
+                                                    AsyncImage(url: URL(string: entry.anime.poster)) { phase in
+                                                        switch phase {
+                                                        case .success(let image): image.resizable().scaledToFill()
+                                                        default:
+                                                            RoundedRectangle(cornerRadius: 8)
+                                                                .fill(themeManager.current.background)
+                                                        }
+                                                    }
+                                                }
+                                                .clipped()
+                                                .cornerRadius(8)
+
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                Text(entry.anime.displayTitle)
+                                                    .font(.system(size: 16, weight: .bold))
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.leading)
+                                                    .foregroundStyle(.primary)
+                                                Text("Episode \(entry.episode)")
+                                                    .font(.system(size: 13, weight: .semibold))
+                                                    .foregroundStyle(themeManager.current.accent)
+                                                Text(entry.airingTime)
+                                                    .font(.system(size: 13))
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer(minLength: 0)
+                                        }
+                                        .padding(12)
+                                        .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 12))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 32)
+                            .padding(.vertical, 16)
+                        }
+                        #else
                         List {
                             ForEach(entries) { entry in
                                 Button { selectedAnime = entry.anime } label: {
@@ -89,6 +162,7 @@ struct ScheduleView: View {
                             }
                         }
                         .listStyle(.plain)
+                        #endif
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
