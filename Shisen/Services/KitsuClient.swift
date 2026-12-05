@@ -28,8 +28,13 @@ enum KitsuClient {
 
     private static let pageSize = 20
 
+    /// Ambil metadata episode dari Kitsu per halaman (20 episode/halaman).
+    /// `onPage` dipanggil di MainActor setiap kali satu halaman selesai,
+    /// supaya pemanggil bisa menampilkan still/judul halaman itu langsung
+    /// tanpa menunggu semua halaman selesai.
     static func getEpisodeMetadata(anime: Anime,
-                                   episodeRange: ClosedRange<Int>) async throws -> [Int: EpisodeMetadata] {
+                                   episodeRange: ClosedRange<Int>,
+                                   onPage: (@MainActor ([Int: EpisodeMetadata]) -> Void)? = nil) async throws -> [Int: EpisodeMetadata] {
         let kitsuID = try await resolveKitsuAnimeID(for: anime)
         let lowerBound = max(1, episodeRange.lowerBound)
         let upperBound = max(lowerBound, episodeRange.upperBound)
@@ -47,10 +52,15 @@ enum KitsuClient {
             try Task.checkCancellation()
             let response = try await getJSON(nextURL)
             let records = response["data"] as? [[String: Any]] ?? []
+            var pageResults: [Int: EpisodeMetadata] = [:]
             for record in records {
                 guard let metadata = parseEpisode(record),
                       episodeRange.contains(metadata.number) else { continue }
-                results[metadata.number] = metadata
+                pageResults[metadata.number] = metadata
+            }
+            results.merge(pageResults) { _, new in new }
+            if !pageResults.isEmpty {
+                await onPage?(pageResults)
             }
 
             guard let next = (response["links"] as? [String: Any])?["next"] as? String,
