@@ -244,7 +244,6 @@ struct MacHomeView: View {
                 }
                 .ignoresSafeArea(edges: .top)
                 .refreshable { await loadAll() }
-                .padding(.top, 6)
                 .background { themeManager.current.background.ignoresSafeArea() }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -460,17 +459,7 @@ struct MacHomeView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 ZStack(alignment: .bottomLeading) {
-                                    AsyncImage(url: URL(string: entry.poster)) { phase in
-                                        switch phase {
-                                        case .success(let image): image.resizable().scaledToFill()
-                                        default:
-                                            RoundedRectangle(cornerRadius: 14)
-                                                .fill(themeManager.current.surface)
-                                        }
-                                    }
-                                    .frame(width: 370, height: 210)
-                                    .clipped()
-                                    .cornerRadius(14)
+                                    historyPoster(for: entry)
 
                                     LinearGradient(
                                         colors: [.clear, .black.opacity(0.82)],
@@ -510,6 +499,78 @@ struct MacHomeView: View {
                 .padding(.horizontal, 48)
             }
         }
+    }
+
+    @ViewBuilder
+    private func historyPoster(for entry: HistoryEntry) -> some View {
+        let urls = historyPosterURLs(for: entry)
+        if let url = urls.first {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                case .failure:
+                    if let fallbackURL = urls.dropFirst().first {
+                        historyPosterImage(url: fallbackURL)
+                    } else {
+                        historyPosterPlaceholder
+                    }
+                case .empty:
+                    historyPosterPlaceholder
+                @unknown default:
+                    historyPosterPlaceholder
+                }
+            }
+            .frame(width: 370, height: 210)
+            .clipped()
+            .cornerRadius(14)
+        } else {
+            historyPosterPlaceholder
+                .frame(width: 370, height: 210)
+                .clipped()
+                .cornerRadius(14)
+        }
+    }
+
+    private func historyPosterImage(url: URL) -> some View {
+        AsyncImage(url: url) { phase in
+            if case .success(let image) = phase {
+                image.resizable().scaledToFill()
+            } else {
+                historyPosterPlaceholder
+            }
+        }
+    }
+
+    private var historyPosterPlaceholder: some View {
+        RoundedRectangle(cornerRadius: 14)
+            .fill(themeManager.current.surface)
+            .overlay {
+                Image(systemName: "film")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.secondary)
+            }
+    }
+
+    private func historyPosterURLs(for entry: HistoryEntry) -> [URL] {
+        let catalog = trending + popular + masihTayang + nowAiring + heroItems
+        let matchingAnime = catalog.first { $0.storageKey == entry.slug }
+            ?? catalog.first {
+                $0.displayTitle.localizedCaseInsensitiveCompare(entry.title) == .orderedSame
+            }
+        let candidates = [matchingAnime?.poster, entry.poster]
+        var urls: [URL] = []
+        for candidate in candidates {
+            guard let candidate, let url = URL(string: candidate),
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host != nil else {
+                continue
+            }
+            if !urls.contains(url) {
+                urls.append(url)
+            }
+        }
+        return urls
     }
 
     // MARK: - Loading (sama seperti HomeView)
