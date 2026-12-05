@@ -828,6 +828,7 @@ struct PlayerView: View {
     @State private var gestureValue: CGFloat = 0
     @State private var hideControlsTask: Task<Void, Never>?
     @State private var gestureHUDTask: Task<Void, Never>?
+    @State private var macVolume: Float = 1.0
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -1170,72 +1171,93 @@ struct PlayerView: View {
 
     #if targetEnvironment(macCatalyst)
     private var macTopBar: some View {
-        HStack(spacing: 16) {
-            Button { closePlayer() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(.black.opacity(0.6), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.escape, modifiers: [])
-            .accessibilityLabel("Tutup player")
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(anime.displayTitle)
-                    .font(.system(size: 21, weight: .bold))
-                    .lineLimit(1)
-                    .foregroundStyle(.white)
-                let epSub = currentEpisodeTitle.isEmpty
-                    ? "Episode \(viewModel.currentEpisode.number)"
-                    : "Episode \(viewModel.currentEpisode.number) — \(currentEpisodeTitle)"
-                Text(epSub + (viewModel.currentServerName.isEmpty ? "" : " • \(viewModel.currentServerName)"))
-                    .font(.system(size: 15, weight: .medium))
-                    .lineLimit(1)
-                    .foregroundStyle(.white.opacity(0.88))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button(action: lockVideoControls) {
-                Image(systemName: "lock.open.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(.black.opacity(0.6), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Kunci kontrol video")
+        HStack(spacing: 12) {
+            Spacer()
 
             if pictureInPictureController.isSupported {
                 Button {
                     pictureInPictureController.start()
                 } label: {
                     Image(systemName: "pip.enter")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white.opacity(pictureInPictureController.isPossible ? 1 : 0.45))
-                        .frame(width: 48, height: 48)
-                        .background(.black.opacity(0.6), in: Circle())
+                        .frame(width: 42, height: 42)
+                        .background(.black.opacity(0.55), in: Circle())
                         .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(!pictureInPictureController.isPossible)
                 .accessibilityLabel("Mulai Picture in Picture")
             }
+
+            Button(action: lockVideoControls) {
+                Image(systemName: "lock.open.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Kunci kontrol video")
+
+            Button { closePlayer() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.escape, modifiers: [])
+            .accessibilityLabel("Tutup player")
         }
     }
 
     private var macBottomDock: some View {
-        VStack(spacing: 12) {
-            timelineControls
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
+            // Judul & episode di kiri bawah tepat di atas progress bar (ala Nuvio)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(anime.displayTitle)
+                    .font(.system(size: 22, weight: .bold))
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 6, y: 2)
+                let epSub = currentEpisodeTitle.isEmpty
+                    ? "Episode \(viewModel.currentEpisode.number)"
+                    : "Episode \(viewModel.currentEpisode.number) • \(currentEpisodeTitle)"
+                Text(epSub + (viewModel.currentServerName.isEmpty ? "" : " • \(viewModel.currentServerName)"))
+                    .font(.system(size: 14, weight: .medium))
+                    .lineLimit(1)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+
+            // Progress bar penuh tanpa kotak pembungkus
+            Slider(
+                value: Binding(
+                    get: { isScrubbing ? scrubberValue : viewModel.currentTime },
+                    set: { scrubberValue = $0 }),
+                in: 0...max(viewModel.duration, 1),
+                onEditingChanged: { editing in
+                    if editing {
+                        scrubberValue = viewModel.currentTime
+                        isScrubbing = true
+                    } else {
+                        viewModel.seek(to: scrubberValue)
+                        isScrubbing = false
+                    }
+                })
+                .tint(.white)
+                .disabled(viewModel.duration <= 0)
+
+            // Bar kontrol bawah: kiri (play, seek, menu), kanan (volume + waktu)
+            HStack(spacing: 12) {
                 Button { viewModel.togglePlayPause() } label: {
                     Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.black)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 44, height: 44)
                         .background(.white, in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -1244,10 +1266,10 @@ struct PlayerView: View {
 
                 Button { viewModel.seekBy(-10) } label: {
                     Image(systemName: "gobackward.10")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 42, height: 42)
-                        .background(.black.opacity(0.52), in: Circle())
+                        .frame(width: 40, height: 40)
+                        .background(.black.opacity(0.45), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.leftArrow, modifiers: [])
@@ -1255,43 +1277,66 @@ struct PlayerView: View {
 
                 Button { viewModel.seekBy(10) } label: {
                     Image(systemName: "goforward.10")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 42, height: 42)
-                        .background(.black.opacity(0.52), in: Circle())
+                        .frame(width: 40, height: 40)
+                        .background(.black.opacity(0.45), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .accessibilityLabel("Maju 10 detik")
 
+                videoScalingMenu
+                speedMenu
+                subtitleMenu
+                sourceMenu
+                episodeMenu
+
                 if viewModel.hasNextEpisode {
                     Button { viewModel.playNextEpisode() } label: {
-                        Label("Ep Berikutnya", systemImage: "forward.end.fill")
+                        Label("Berikutnya", systemImage: "forward.end.fill")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 40)
+                            .padding(.horizontal, 12)
+                            .frame(height: 38)
                             .background(.white.opacity(0.18), in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
 
-                Spacer()
+                Spacer(minLength: 12)
 
-                videoScalingMenu
-                sourceMenu
-                speedMenu
-                subtitleMenu
-                episodeMenu
+                // Volume + Timestamp di kanan bawah (ala Nuvio)
+                HStack(spacing: 8) {
+                    Button {
+                        macVolume = macVolume > 0 ? 0 : 1
+                        viewModel.player.volume = macVolume
+                    } label: {
+                        Image(systemName: macVolume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(macVolume) },
+                            set: {
+                                macVolume = Float($0)
+                                viewModel.player.volume = macVolume
+                            }),
+                        in: 0...1
+                    )
+                    .tint(.white)
+                    .frame(width: 90)
+                }
+
+                Text("\(formatTime(isScrubbing ? scrubberValue : viewModel.currentTime)) / \(formatTime(viewModel.duration))")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.9))
             }
         }
-        .padding(16)
-        .background(.black.opacity(0.58), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(.white.opacity(0.12), lineWidth: 1)
-        )
     }
     #endif
 
