@@ -51,6 +51,28 @@ struct DetailView: View {
 
     private let rangeSize = 100
 
+    // Ukuran khusus Mac (Catalyst): kartu episode iPhone terlalu kecil di
+    // jendela desktop. iOS memakai nilai aslinya.
+    #if targetEnvironment(macCatalyst)
+    private let episodeThumbWidth: CGFloat = 220
+    private let episodeThumbHeight: CGFloat = 124
+    private let episodeTitleFontSize: CGFloat = 17
+    private let episodeMetaFontSize: CGFloat = 13
+    private let episodeBodyFontSize: CGFloat = 14
+    private let episodeSectionTitleSize: CGFloat = 22
+    private let episodeWatchedFontSize: CGFloat = 13
+    private let episodeProgressWidth: CGFloat = 240
+    #else
+    private let episodeThumbWidth: CGFloat = 112
+    private let episodeThumbHeight: CGFloat = 124
+    private let episodeTitleFontSize: CGFloat = 15
+    private let episodeMetaFontSize: CGFloat = 12
+    private let episodeBodyFontSize: CGFloat = 12
+    private let episodeSectionTitleSize: CGFloat = 17
+    private let episodeWatchedFontSize: CGFloat = 11
+    private let episodeProgressWidth: CGFloat = 180
+    #endif
+
     var body: some View {
         ZStack {
             themeManager.current.background.ignoresSafeArea()
@@ -88,7 +110,8 @@ struct DetailView: View {
                             relationSection(title: "Movie Terkait", items: movies)
                         }
                     }
-                    .frame(width: geo.size.width, alignment: .leading)
+                    .frame(width: detailContentWidth(for: geo.size.width), alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.bottom, 24)
                 }
             }
@@ -130,6 +153,17 @@ struct DetailView: View {
             PlayerView(anime: anime, episodes: selection.episodes,
                        startIndex: selection.startIndex)
         }
+    }
+
+    /// Lebar konten detail: di Mac dibatasi supaya kartu episode tidak
+    /// melebar ke seluruh jendela (lalu ditengahkan oleh frame di atas);
+    /// di iPhone memakai lebar layar penuh.
+    private func detailContentWidth(for available: CGFloat) -> CGFloat {
+        #if targetEnvironment(macCatalyst)
+        return min(available, 1100)
+        #else
+        return available
+        #endif
     }
 
     // MARK: - Sections
@@ -272,7 +306,7 @@ struct DetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Episode")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: episodeSectionTitleSize, weight: .bold))
                 Spacer()
                 if isLoadingEpisodes || isLoadingEpisodeMetadata || isLoadingEpisodeRatings
                     || isTranslatingEpisodeTitles || isTranslatingEpisodeSynopses {
@@ -401,7 +435,7 @@ struct DetailView: View {
                             episodeThumbnailPlaceholder
                         }
                     }
-                    .frame(width: 112, height: 124)
+                    .frame(width: episodeThumbWidth, height: episodeThumbHeight)
                     .clipped()
 
                     Text(seasonEpisodeLabel)
@@ -417,21 +451,21 @@ struct DetailView: View {
                             .font(.system(size: 24))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .black.opacity(0.85))
-                            .frame(width: 112, height: 124, alignment: .topTrailing)
+                            .frame(width: episodeThumbWidth, height: episodeThumbHeight, alignment: .topTrailing)
                             .padding(6)
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(episode.number). \(title.isEmpty ? "Episode \(episode.number)" : title)")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: episodeTitleFontSize, weight: .bold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     if let airDate = formattedEpisodeAirDate(episode.airDate) {
                         Text(airDate)
-                            .font(.system(size: 12))
+                            .font(.system(size: episodeMetaFontSize))
                             .foregroundStyle(.secondary)
                     }
 
@@ -450,7 +484,7 @@ struct DetailView: View {
 
                     if !synopsis.isEmpty {
                         Text(synopsis)
-                            .font(.system(size: 12))
+                            .font(.system(size: episodeBodyFontSize))
                             .foregroundStyle(.secondary)
                             .lineLimit(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -458,13 +492,13 @@ struct DetailView: View {
 
                     if watched {
                         Label("Sudah ditonton", systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: episodeWatchedFontSize, weight: .medium))
                             .foregroundStyle(themeManager.current.accent)
                     } else if let progress, progress.durationMs > 0 {
                         ProgressView(value: Double(progress.progressMs),
                                      total: Double(progress.durationMs))
                             .tint(themeManager.current.accent)
-                            .frame(maxWidth: 180)
+                            .frame(maxWidth: episodeProgressWidth)
                     }
                 }
                 .padding(12)
