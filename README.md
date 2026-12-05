@@ -48,6 +48,9 @@ Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditul
 2. Install .ipa-nya ke iPhone pakai [Sideloadly](https://sideloadly.io/) (Mac/Windows) atau AltStore.
 3. Di iPhone: Pengaturan → Umum → Manajemen VPN & Perangkat → percayai profil developer Apple ID kamu.
 
+Setiap build `main` yang berhasil akan menerbitkan prerelease otomatis dengan tag unik
+`v<versi>-build.<nomor>`. Push tag versi `v*` tetap menerbitkan release versi biasa.
+
 ### Opsi B — build sendiri di Xcode
 
 1. Clone repo ini, buka `Shisen.xcodeproj` (double-click).

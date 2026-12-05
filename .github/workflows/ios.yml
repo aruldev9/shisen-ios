@@ -48,11 +48,22 @@ jobs:
           path: Shisen-unsigned.ipa
           if-no-files-found: error
 
-      # On a v* tag push (e.g. v1.2.5-beta.3), attach the .ipa to the
-      # Releases page. The release is created automatically.
-      - name: Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Prepare automatic prerelease tag
+        if: github.ref == 'refs/heads/main'
+        id: release_tag
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Shisen/Info.plist)
+          echo "tag_name=v${version}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "release_name=Shisen iOS ${version} (build ${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
+
+      # Main builds get a unique prerelease; version tags keep their usual release.
+      - name: Publish IPA release
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.release_tag.outputs.tag_name || github.ref_name }}
+          name: ${{ steps.release_tag.outputs.release_name || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref == 'refs/heads/main' }}
           files: Shisen-unsigned.ipa
           generate_release_notes: true
