@@ -1148,10 +1148,19 @@ struct PlayerView: View {
         .task { await viewModel.loadCurrentEpisode() }
         .onChange(of: viewModel.isPlaying) { _, isPlaying in
             if isPlaying {
+                #if targetEnvironment(macCatalyst)
                 revealControlsAndScheduleHide()
+                #else
+                hideControlsTask?.cancel()
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    controlsVisible = false
+                }
+                #endif
             } else {
                 hideControlsTask?.cancel()
+                #if targetEnvironment(macCatalyst)
                 controlsVisible = true
+                #endif
             }
         }
         .onDisappear {
