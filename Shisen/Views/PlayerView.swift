@@ -940,7 +940,7 @@ struct PlayerView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: 42, height: 42)
-                            .liquidGlassCircle()
+                            .background(.black.opacity(0.52), in: Circle())
                     }
                     .buttonStyle(.plain)
                     Spacer()
@@ -1610,7 +1610,7 @@ struct PlayerView: View {
                 Image(systemName: "gobackward.10")
                     .font(.system(size: 23, weight: .medium))
                     .frame(width: 54, height: 54)
-                    .liquidGlassCircle()
+                    .background(.black.opacity(0.35), in: Circle())
             }
             .accessibilityLabel("Mundur 10 detik")
 
@@ -1618,7 +1618,8 @@ struct PlayerView: View {
                 Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 26, weight: .semibold))
                     .frame(width: 64, height: 64)
-                    .liquidGlassCircle(borderOpacity: 0.42)
+                    .background(.white.opacity(0.2), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.28), lineWidth: 1))
             }
             .accessibilityLabel(viewModel.isPlaying ? "Jeda" : "Putar")
 
@@ -1626,7 +1627,7 @@ struct PlayerView: View {
                 Image(systemName: "goforward.10")
                     .font(.system(size: 23, weight: .medium))
                     .frame(width: 54, height: 54)
-                    .liquidGlassCircle()
+                    .background(.black.opacity(0.35), in: Circle())
             }
             .accessibilityLabel("Maju 10 detik")
         }
@@ -1659,9 +1660,9 @@ struct PlayerView: View {
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
         .foregroundStyle(.white)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .liquidGlassCapsule(borderOpacity: 0.28)
+        .background(.black.opacity(0.32), in: Capsule())
     }
 
     private var topBar: some View {
@@ -1671,7 +1672,7 @@ struct PlayerView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .liquidGlassCircle()
+                    .background(.black.opacity(0.52), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Tutup player")
@@ -1699,7 +1700,7 @@ struct PlayerView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .liquidGlassCircle()
+                    .background(.black.opacity(0.52), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Kunci kontrol video")
@@ -1712,7 +1713,7 @@ struct PlayerView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white.opacity(pictureInPictureController.isPossible ? 1 : 0.45))
                         .frame(width: 42, height: 42)
-                        .liquidGlassCircle()
+                        .background(.black.opacity(0.52), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!pictureInPictureController.isPossible)
@@ -1750,7 +1751,7 @@ struct PlayerView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .frame(height: 42)
-            .liquidGlassCapsule()
+            .background(.black.opacity(0.52), in: Capsule())
         }
         .accessibilityLabel("Ukuran video: \(videoScalingMode.shortTitle)")
     }
@@ -1770,7 +1771,7 @@ struct PlayerView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 9)
                 .frame(height: 42)
-                .liquidGlassCapsule()
+                .background(.black.opacity(0.52), in: Capsule())
         }
         .accessibilityLabel("Pilih sumber video")
     }
@@ -1796,7 +1797,7 @@ struct PlayerView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
                 .frame(height: 42)
-                .liquidGlassCapsule()
+                .background(.black.opacity(0.52), in: Capsule())
         }
         .accessibilityLabel("Kecepatan pemutaran")
     }
@@ -1825,7 +1826,7 @@ struct PlayerView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .frame(height: 42)
-            .liquidGlassCapsule()
+            .background(.black.opacity(0.52), in: Capsule())
         }
         .accessibilityLabel("Pilih subtitle: \(viewModel.subtitleChoice.title)")
     }
@@ -1841,7 +1842,7 @@ struct PlayerView: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 42, height: 42)
-                .liquidGlassCircle()
+                .background(.black.opacity(0.52), in: Circle())
         }
         .accessibilityLabel("Navigasi episode")
     }

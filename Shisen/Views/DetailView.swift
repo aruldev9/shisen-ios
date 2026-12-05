@@ -78,7 +78,7 @@ struct DetailView: View {
     private let episodeProgressWidth: CGFloat = 280
     #else
     private let horizontalPad: CGFloat = 16
-    private let episodeThumbWidth: CGFloat = 112
+    private let episodeThumbWidth: CGFloat = 100
     private let episodeThumbHeight: CGFloat = 124
     private let episodeTitleFontSize: CGFloat = 15
     private let episodeMetaFontSize: CGFloat = 12
@@ -692,6 +692,7 @@ struct DetailView: View {
                     }
                     .frame(width: episodeThumbWidth, height: episodeThumbHeight)
                     .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                     #endif
 
                     Text(seasonEpisodeLabel)
@@ -768,6 +769,8 @@ struct DetailView: View {
             }
             #if targetEnvironment(macCatalyst)
             .fixedSize(horizontal: false, vertical: true)
+            #else
+            .padding(8)
             #endif
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(themeManager.current.surface)
