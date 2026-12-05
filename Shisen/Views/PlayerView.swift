@@ -468,6 +468,9 @@ final class PlayerViewModel: ObservableObject {
         } catch {
             isPreparingPlayback = false
             isPlaying = false
+            // Pembatalan tugas (mis. player ditutup saat stream masih
+            // dimuat) bukan error: jangan tampilkan "cancelled".
+            if error is CancellationError { return }
             errorMessage = error.localizedDescription
         }
     }

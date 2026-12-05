@@ -173,6 +173,9 @@ struct CatalogView: View {
                 page: page, perPage: 30)
             items.append(contentsOf: settings.filterSafe(result.items))
             hasNextPage = result.hasNextPage
+        } catch is CancellationError {
+            // Pembatalan tugas (mis. pindah tab saat data masih dimuat)
+            // bukan error: jangan tampilkan "cancelled" sebagai spanduk.
         } catch {
             errorMessage = error.localizedDescription
         }
