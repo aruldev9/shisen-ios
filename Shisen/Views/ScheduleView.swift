@@ -122,10 +122,13 @@ struct ScheduleView: View {
                                 ? ($0.nextAiringDate?.formatted(date: .omitted, time: .shortened) ?? "")
                                 : $0.airingDay)
             }
-        } catch is CancellationError {
+        } catch {
             // Pembatalan tugas (mis. pindah tab saat data masih dimuat)
             // bukan error: jangan tampilkan "cancelled" sebagai spanduk.
-        } catch {
+            // URLSession bisa melempar CancellationError ATAU
+            // URLError(.cancelled) saat tugas dibatalkan — abaikan keduanya.
+            if error is CancellationError
+                || (error as? URLError)?.code == .cancelled { return }
             errorMessage = error.localizedDescription
         }
     }

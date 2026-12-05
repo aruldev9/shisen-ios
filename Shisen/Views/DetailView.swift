@@ -716,9 +716,11 @@ struct DetailView: View {
                 return updated
             }
             loadedEpisodeRatingsKey = key
-        } catch is CancellationError {
-            return
         } catch {
+            // Pembatalan tugas bukan error (URLSession juga bisa melempar
+            // URLError(.cancelled)): jangan tampilkan "cancelled".
+            if error is CancellationError
+                || (error as? URLError)?.code == .cancelled { return }
             episodeRatingError = error.localizedDescription
         }
     }

@@ -155,10 +155,13 @@ struct HomeView: View {
             masihTayang = settings.filterSafe(airingResult.items)
             trending = settings.filterSafe(trendResult.items)
             popular = settings.filterSafe(popResult.items)
-        } catch is CancellationError {
+        } catch {
             // Pembatalan tugas (mis. pindah tab saat data masih dimuat)
             // bukan error: jangan tampilkan "cancelled" sebagai spanduk.
-        } catch {
+            // URLSession bisa melempar CancellationError ATAU
+            // URLError(.cancelled) saat tugas dibatalkan — abaikan keduanya.
+            if error is CancellationError
+                || (error as? URLError)?.code == .cancelled { return }
             errorMessage = error.localizedDescription
         }
     }

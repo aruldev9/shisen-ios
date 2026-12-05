@@ -470,7 +470,10 @@ final class PlayerViewModel: ObservableObject {
             isPlaying = false
             // Pembatalan tugas (mis. player ditutup saat stream masih
             // dimuat) bukan error: jangan tampilkan "cancelled".
-            if error is CancellationError { return }
+            // URLSession bisa melempar CancellationError ATAU
+            // URLError(.cancelled) saat tugas dibatalkan — abaikan keduanya.
+            if error is CancellationError
+                || (error as? URLError)?.code == .cancelled { return }
             errorMessage = error.localizedDescription
         }
     }
