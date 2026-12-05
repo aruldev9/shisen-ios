@@ -39,7 +39,9 @@ struct CatalogView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                themeManager.current.background.ignoresSafeArea()
+                VStack(alignment: .leading, spacing: 0) {
                     #if targetEnvironment(macCatalyst)
                     Text("Katalog")
                         .font(.system(size: 36, weight: .heavy))
@@ -107,11 +109,12 @@ struct CatalogView: View {
                         }
                     }
                 }
-                #if !targetEnvironment(macCatalyst)
-                .padding(.top, 6)
-                #endif
-                .background { themeManager.current.background.ignoresSafeArea() }
+            }
+            #if targetEnvironment(macCatalyst)
             .toolbar(.hidden, for: .navigationBar)
+            #else
+            .navigationTitle("Katalog")
+            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }
@@ -151,7 +154,7 @@ struct CatalogView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 filterPicker("Format", selection: $format, options: formats)
                 filterPicker("Urutkan", selection: $sort, options: sorts)
                 filterPicker("Musim", selection: $season, options: seasons)
@@ -249,10 +252,10 @@ struct CatalogView: View {
         } label: {
             Text("\(label): \(Self.displayLabel(selection.wrappedValue))")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .liquidGlassCapsule(borderOpacity: 0.24)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(themeManager.current.surface)
+                .cornerRadius(14)
         }
         #endif
     }

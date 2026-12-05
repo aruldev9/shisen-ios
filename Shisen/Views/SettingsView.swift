@@ -62,7 +62,7 @@ struct SettingsView: View {
                 streamSection
                 aboutSection
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Pengaturan")
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

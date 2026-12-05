@@ -20,9 +20,16 @@ struct ScheduleView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
+            ZStack {
+                themeManager.current.background.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    #if targetEnvironment(macCatalyst)
+                    let dayPickerSpacing: CGFloat = 10
+                    #else
+                    let dayPickerSpacing: CGFloat = 8
+                    #endif
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: dayPickerSpacing) {
                             ForEach(days.indices, id: \.self) { idx in
                                 Button {
                                     selectedDay = idx
@@ -43,11 +50,11 @@ struct ScheduleView: View {
                                         .font(.system(size: 13, weight: .semibold))
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
-                                        .foregroundStyle(.white)
-                                        .liquidGlassCapsule(
-                                            tint: selectedDay == idx ? themeManager.current.accent : nil,
-                                            borderOpacity: selectedDay == idx ? 0.45 : 0.22
-                                        )
+                                        .background(selectedDay == idx
+                                                    ? themeManager.current.accent
+                                                    : themeManager.current.surface)
+                                        .foregroundStyle(selectedDay == idx ? .white : .primary)
+                                        .cornerRadius(16)
                                     #endif
                                 }
                                 .buttonStyle(.plain)
@@ -200,11 +207,12 @@ struct ScheduleView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                #if !targetEnvironment(macCatalyst)
-                .padding(.top, 6)
-                #endif
-                .background { themeManager.current.background.ignoresSafeArea() }
+            }
+            #if targetEnvironment(macCatalyst)
             .toolbar(.hidden, for: .navigationBar)
+            #else
+            .navigationTitle("Jadwal")
+            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }

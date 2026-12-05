@@ -27,7 +27,18 @@ struct ContentView: View {
             .environmentObject(store)
             .onAppear(perform: applyMacWindowSize)
         #else
-        IOSLiquidGlassShell()
+        TabView {
+            HomeView()
+                .tabItem { Label("Beranda", systemImage: "house.fill") }
+            ScheduleView()
+                .tabItem { Label("Jadwal", systemImage: "calendar") }
+            CatalogView()
+                .tabItem { Label("Katalog", systemImage: "square.grid.2x2.fill") }
+            HistoryView()
+                .tabItem { Label("Riwayat", systemImage: "clock.fill") }
+            SettingsView()
+                .tabItem { Label("Pengaturan", systemImage: "gearshape.fill") }
+        }
             .tint(themeManager.current.accent)
             .environmentObject(themeManager)
             .environmentObject(settings)
@@ -88,8 +99,7 @@ private struct MacRootShell: View {
             themeManager.current.background.ignoresSafeArea()
 
             ZStack {
-                MacHomeView(onOpenSearch: { selectedTab = .search },
-                            onOpenFavorites: { selectedTab = .favorites })
+                MacHomeView()
                     .opacity(selectedTab == .home ? 1 : 0)
                     .allowsHitTesting(selectedTab == .home)
 
@@ -176,118 +186,5 @@ private struct MacRootShell: View {
 extension Notification.Name {
     static let macDetailOpened = Notification.Name("shisen.macDetailOpened")
     static let macDetailClosed = Notification.Name("shisen.macDetailClosed")
-}
-#endif
-
-#if !targetEnvironment(macCatalyst)
-private enum IOSTab: String, CaseIterable, Identifiable {
-    case home = "Beranda"
-    case schedule = "Jadwal"
-    case catalog = "Katalog"
-    case history = "Riwayat"
-    case settings = "Pengaturan"
-
-    var id: String { rawValue }
-
-    var icon: String {
-        switch self {
-        case .home: return "house.fill"
-        case .schedule: return "calendar"
-        case .catalog: return "square.grid.2x2.fill"
-        case .history: return "clock.fill"
-        case .settings: return "gearshape.fill"
-        }
-    }
-}
-
-/// Navigasi utama iOS dengan floating Liquid Glass capsule navbar ala iOS 26.
-private struct IOSLiquidGlassShell: View {
-    @EnvironmentObject private var themeManager: ThemeManager
-    @State private var selectedTab: IOSTab = .home
-    @State private var detailDepth = 0
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            TabView(selection: $selectedTab) {
-                HomeView()
-                    .tag(IOSTab.home)
-                    .toolbar(.hidden, for: .tabBar)
-                    .contentMargins(.bottom, 82, for: .scrollContent)
-                ScheduleView()
-                    .tag(IOSTab.schedule)
-                    .toolbar(.hidden, for: .tabBar)
-                    .contentMargins(.bottom, 82, for: .scrollContent)
-                CatalogView()
-                    .tag(IOSTab.catalog)
-                    .toolbar(.hidden, for: .tabBar)
-                    .contentMargins(.bottom, 82, for: .scrollContent)
-                HistoryView()
-                    .tag(IOSTab.history)
-                    .toolbar(.hidden, for: .tabBar)
-                    .contentMargins(.bottom, 82, for: .scrollContent)
-                SettingsView()
-                    .tag(IOSTab.settings)
-                    .toolbar(.hidden, for: .tabBar)
-                    .contentMargins(.bottom, 82, for: .scrollContent)
-            }
-
-            if detailDepth == 0 {
-                floatingLiquidGlassBar
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 2)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .iosDetailOpened)) { _ in
-            withAnimation(.easeInOut(duration: 0.2)) { detailDepth += 1 }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .iosDetailClosed)) { _ in
-            withAnimation(.easeInOut(duration: 0.2)) { detailDepth = max(0, detailDepth - 1) }
-        }
-    }
-
-    private var floatingLiquidGlassBar: some View {
-        HStack(spacing: 4) {
-            ForEach(IOSTab.allCases) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 17, weight: .semibold))
-                        Text(tab.rawValue)
-                            .font(.system(size: 10, weight: isSelected ? .bold : .medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(isSelected ? .white : .white.opacity(0.68))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background {
-                        if isSelected {
-                            Capsule()
-                                .fill(themeManager.current.accent.opacity(0.32))
-                                .overlay(
-                                    Capsule()
-                                        .stroke(.white.opacity(0.35), lineWidth: 1)
-                                )
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .liquidGlassCapsule(borderOpacity: 0.42)
-    }
-}
-
-extension Notification.Name {
-    static let iosDetailOpened = Notification.Name("shisen.iosDetailOpened")
-    static let iosDetailClosed = Notification.Name("shisen.iosDetailClosed")
 }
 #endif

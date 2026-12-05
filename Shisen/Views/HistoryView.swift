@@ -15,7 +15,9 @@ struct HistoryView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
+            ZStack {
+                themeManager.current.background.ignoresSafeArea()
+                VStack(spacing: 0) {
                 let entries = store.historyList()
                 if entries.isEmpty {
                     VStack(spacing: 12) {
@@ -157,11 +159,19 @@ struct HistoryView: View {
                     #endif
                 }
             }
-            #if !targetEnvironment(macCatalyst)
-            .padding(.top, 6)
-            #endif
-            .background { themeManager.current.background.ignoresSafeArea() }
+            }
+            #if targetEnvironment(macCatalyst)
             .toolbar(.hidden, for: .navigationBar)
+            #else
+            .navigationTitle("Riwayat")
+            .toolbar {
+                if !store.historyList().isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Hapus Semua") { showClearConfirm = true }
+                    }
+                }
+            }
+            #endif
             .alert("Hapus semua riwayat?", isPresented: $showClearConfirm) {
                 Button("Hapus", role: .destructive) { store.clearAllHistory() }
                 Button("Batal", role: .cancel) {}
@@ -251,7 +261,11 @@ struct FavoritesView: View {
                     }
                 }
             }
+            #if targetEnvironment(macCatalyst)
             .toolbar(.hidden, for: .navigationBar)
+            #else
+            .navigationTitle("Favorit")
+            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }

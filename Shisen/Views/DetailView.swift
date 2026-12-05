@@ -143,43 +143,20 @@ struct DetailView: View {
         }
         #else
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .liquidGlassCircle()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Kembali")
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     store.toggleBookmark(anime)
                     isBookmarked = store.isBookmarked(slug: anime.storageKey)
                 } label: {
                     Image(systemName: isBookmarked ? "heart.fill" : "heart")
-                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(isBookmarked ? themeManager.current.accent : .primary)
-                        .frame(width: 36, height: 36)
-                        .liquidGlassCircle()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isBookmarked ? "Hapus dari favorit" : "Tambahkan ke favorit")
             }
         }
         .onAppear {
-            NotificationCenter.default.post(name: .iosDetailOpened, object: nil)
             isBookmarked = store.isBookmarked(slug: anime.storageKey)
             refreshOMDbKeyStatus()
-        }
-        .onDisappear {
-            NotificationCenter.default.post(name: .iosDetailClosed, object: nil)
         }
         #endif
         .task { await loadAll() }
@@ -505,31 +482,6 @@ struct DetailView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(themeManager.current.accent)
             }
-            if !episodes.isEmpty {
-                Button {
-                    let resumeEp = max(1, anime.lastPlayedEp)
-                    let idx = episodes.firstIndex(where: { $0.number == resumeEp }) ?? 0
-                    let playerEpisodes = episodes.map { ep in
-                        var copy = ep
-                        if let translated = translatedEpisodeTitles[ep.id],
-                           !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            copy.title = translated
-                        }
-                        return copy
-                    }
-                    playerSelection = PlayerSelection(episodes: playerEpisodes, startIndex: idx)
-                } label: {
-                    Label(anime.lastPlayedEp > 0 ? "Lanjutkan Ep \(anime.lastPlayedEp)" : "Putar Episode 1",
-                          systemImage: "play.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .liquidGlassCapsule(tint: themeManager.current.accent, borderOpacity: 0.45)
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 6)
-            }
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -539,9 +491,16 @@ struct DetailView: View {
     private func metaChip(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
+            #if targetEnvironment(macCatalyst)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .liquidGlassCapsule(borderOpacity: 0.22)
+            #else
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(themeManager.current.surface)
+            .cornerRadius(6)
+            #endif
     }
 
     private var genreChips: some View {
@@ -549,10 +508,18 @@ struct DetailView: View {
             HStack(spacing: 8) {
                 ForEach(anime.genres, id: \.self) { genre in
                     Text(genre)
+                        #if targetEnvironment(macCatalyst)
                         .font(.system(size: 12, weight: .medium))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .liquidGlassCapsule(borderOpacity: 0.22)
+                        #else
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(themeManager.current.surface)
+                        .cornerRadius(14)
+                        #endif
                 }
             }
             .padding(.horizontal, horizontalPad)
@@ -687,6 +654,7 @@ struct DetailView: View {
         } label: {
             HStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
+                    #if targetEnvironment(macCatalyst)
                     Color.clear
                         .frame(width: episodeThumbWidth)
                         .frame(minHeight: episodeThumbHeight, maxHeight: .infinity)
@@ -707,6 +675,24 @@ struct DetailView: View {
                             }
                         }
                         .clipped()
+                    #else
+                    AsyncImage(url: URL(string: thumbnailURL)) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        case .failure:
+                            episodeThumbnailPlaceholder
+                        case .empty:
+                            episodeThumbnailPlaceholder.overlay {
+                                ProgressView().tint(.white)
+                            }
+                        @unknown default:
+                            episodeThumbnailPlaceholder
+                        }
+                    }
+                    .frame(width: episodeThumbWidth, height: episodeThumbHeight)
+                    .clipped()
+                    #endif
 
                     Text(seasonEpisodeLabel)
                         .font(.system(size: 11, weight: .bold))
@@ -721,11 +707,17 @@ struct DetailView: View {
                             .font(.system(size: 24))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .black.opacity(0.85))
+                            #if targetEnvironment(macCatalyst)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            #else
+                            .frame(width: episodeThumbWidth, height: episodeThumbHeight, alignment: .topTrailing)
+                            #endif
                             .padding(6)
                     }
                 }
+                #if targetEnvironment(macCatalyst)
                 .frame(width: episodeThumbWidth)
+                #endif
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(episode.number). \(title.isEmpty ? "Episode \(episode.number)" : title)")
@@ -774,7 +766,9 @@ struct DetailView: View {
                 }
                 .padding(12)
             }
+            #if targetEnvironment(macCatalyst)
             .fixedSize(horizontal: false, vertical: true)
+            #endif
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(themeManager.current.surface)
             .overlay(
@@ -919,6 +913,7 @@ struct DetailView: View {
     // MARK: - Loading (mirrors DetailActivity.loadAccurateEpisodes)
 
     private func loadAll() async {
+        #if targetEnvironment(macCatalyst)
         if anime.banner.isEmpty || hdPosterURL == nil {
             Task {
                 let art = await KitsuClient.getHDArtwork(for: anime)
@@ -926,6 +921,7 @@ struct DetailView: View {
                 if let poster = art.poster, !poster.isEmpty { hdPosterURL = poster }
             }
         }
+        #endif
         await loadEpisodes()
         if anime.id > 0 {
             if let relations = try? await AniListClient.getRelations(animeId: anime.id,

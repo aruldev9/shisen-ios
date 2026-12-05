@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Search across AniList and HiAnime. Mirrors MainActivity's search flow.
 struct SearchView: View {
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
 
@@ -28,13 +27,20 @@ struct SearchView: View {
                     .padding(.top, 76)
                     .padding(.bottom, 14)
                 #endif
-                HStack(spacing: 12) {
+                #if targetEnvironment(macCatalyst)
+                let searchFieldSpacing: CGFloat = 12
+                #else
+                let searchFieldSpacing: CGFloat = 8
+                #endif
+                HStack(spacing: searchFieldSpacing) {
                     Image(systemName: "magnifyingglass")
+                        #if targetEnvironment(macCatalyst)
                         .font(.system(size: 18))
+                        #endif
                         .foregroundStyle(.secondary)
                     TextField("Cari anime…", text: $query)
-                        .textFieldStyle(.plain)
                         #if targetEnvironment(macCatalyst)
+                        .textFieldStyle(.plain)
                         .font(.system(size: 18))
                         .focusEffectDisabled()
                         #endif
@@ -53,7 +59,6 @@ struct SearchView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 #if targetEnvironment(macCatalyst)
@@ -74,6 +79,7 @@ struct SearchView: View {
                 .padding(16)
                 #endif
                 if isSearching {
+                    #if targetEnvironment(macCatalyst)
                     VStack(spacing: 12) {
                         ProgressView()
                             .scaleEffect(1.2)
@@ -83,7 +89,11 @@ struct SearchView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 48)
+                    #else
+                    ProgressView().padding(.top, 24)
+                    #endif
                 } else if results.isEmpty && !query.isEmpty {
+                    #if targetEnvironment(macCatalyst)
                     VStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 36))
@@ -94,7 +104,14 @@ struct SearchView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 48)
+                    #else
+                    Text("Tidak ada hasil untuk \"\(query)\".")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 24)
+                    #endif
                 } else if results.isEmpty && query.isEmpty {
+                    #if targetEnvironment(macCatalyst)
                     VStack(spacing: 10) {
                         Image(systemName: "sparkles.tv")
                             .font(.system(size: 40))
@@ -105,6 +122,9 @@ struct SearchView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60)
+                    #else
+                    EmptyView()
+                    #endif
                 } else {
                     ScrollView {
                         #if targetEnvironment(macCatalyst)
@@ -139,24 +159,8 @@ struct SearchView: View {
         #if targetEnvironment(macCatalyst)
         .toolbar(.hidden, for: .navigationBar)
         #else
-        .navigationBarBackButtonHidden(true)
         .navigationTitle("Cari")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .liquidGlassCircle()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Kembali")
-            }
-        }
         #endif
         .navigationDestination(item: $selectedAnime) { anime in
             DetailView(anime: anime)
