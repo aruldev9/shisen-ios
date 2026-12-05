@@ -12,6 +12,10 @@ on:
 jobs:
   build:
     runs-on: macos-15
+    # Diperlukan langkah "Release (on tag)": tanpa ini token GitHub
+    # hanya bisa baca dan upload rilis gagal (403).
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
