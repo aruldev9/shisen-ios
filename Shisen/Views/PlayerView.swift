@@ -899,9 +899,13 @@ struct PlayerView: View {
                         .lineLimit(2)
                         .padding(.horizontal, 24)
                 }
-                Text("Episode \(viewModel.currentEpisode.number)")
-                    .font(.system(size: epNumSize, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                if currentEpisodeTitle.isEmpty
+                    || currentEpisodeTitle.localizedCaseInsensitiveCompare(
+                        "Episode \(viewModel.currentEpisode.number)") != .orderedSame {
+                    Text("Episode \(viewModel.currentEpisode.number)")
+                        .font(.system(size: epNumSize, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
                 ProgressView().tint(.white).scaleEffect(1.2)
                 Text(viewModel.currentServerName.isEmpty
                      ? "Mencari stream Episode \(viewModel.currentEpisode.number)…"
