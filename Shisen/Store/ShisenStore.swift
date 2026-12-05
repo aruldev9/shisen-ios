@@ -119,9 +119,22 @@ final class ShisenStore: ObservableObject {
 
     init() {
         do {
+            // Riwayat & progres HANYA di perangkat ini: SwiftData lokal
+            // tanpa CloudKit — tidak disinkronkan ke mana pun, jadi user
+            // lain yang mengunduh aplikasi mendapat data kosong.
+            let configuration = ModelConfiguration(isStoredInMemoryOnly: false)
             container = try ModelContainer(for: HistoryEntry.self, FavoriteEntry.self,
                                            WatchProgress.self, WatchedEpisode.self,
-                                           IDMapping.self, CacheEntry.self)
+                                           IDMapping.self, CacheEntry.self,
+                                           configurations: configuration)
+            // Migrasi: hapus tanda tonton/progres lama yang tersimpan tanpa
+            // identitas anime (slug kosong). Baris itu milik semua anime
+            // sekaligus — sumber status "Sudah ditonton" yang salah.
+            try? container.mainContext.delete(model: WatchedEpisode.self,
+                                              where: #Predicate { $0.slug == "" })
+            try? container.mainContext.delete(model: WatchProgress.self,
+                                              where: #Predicate { $0.slug == "" })
+            try? container.mainContext.save()
         } catch {
             fatalError("Gagal membuat SwiftData container: \(error)")
         }
@@ -132,7 +145,7 @@ final class ShisenStore: ObservableObject {
     // MARK: - History (mirrors saveHistory / getHistoryList / clearAllHistory)
 
     func saveHistory(anime: Anime, episode: Int, progressMs: Int64, durationMs: Int64) {
-        let descriptor = FetchDescriptor<HistoryEntry>(predicate: #Predicate { $0.slug == anime.slug })
+        let descriptor = FetchDescriptor<HistoryEntry>(predicate: #Predicate { $0.slug == anime.storageKey })
         if let existing = try? context.fetch(descriptor).first {
             existing.title = anime.displayTitle
             existing.poster = anime.poster
@@ -141,7 +154,7 @@ final class ShisenStore: ObservableObject {
             existing.durationMs = durationMs
             existing.updatedAt = Date()
         } else {
-            context.insert(HistoryEntry(slug: anime.slug, title: anime.displayTitle,
+            context.insert(HistoryEntry(slug: anime.storageKey, title: anime.displayTitle,
                                         poster: anime.poster, lastEp: episode,
                                         progressMs: progressMs, durationMs: durationMs))
         }
@@ -237,8 +250,8 @@ final class ShisenStore: ObservableObject {
     // MARK: - Bookmarks / favorites
 
     func toggleBookmark(_ anime: Anime) {
-        if isBookmarked(slug: anime.slug) {
-            removeBookmark(slug: anime.slug)
+        if isBookmarked(slug: anime.storageKey) {
+            removeBookmark(slug: anime.storageKey)
         } else {
             addBookmark(anime)
         }
@@ -247,8 +260,8 @@ final class ShisenStore: ObservableObject {
     func addBookmark(_ anime: Anime) {
         guard let data = try? JSONEncoder().encode(anime),
               let json = String(data: data, encoding: .utf8) else { return }
-        if isBookmarked(slug: anime.slug) { return }
-        context.insert(FavoriteEntry(slug: anime.slug, animeJSON: json))
+        if isBookmarked(slug: anime.storageKey) { return }
+        context.insert(FavoriteEntry(slug: anime.storageKey, animeJSON: json))
         save()
     }
 
