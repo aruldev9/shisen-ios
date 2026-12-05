@@ -48,6 +48,42 @@ jobs:
           path: Shisen-unsigned.ipa
           if-no-files-found: error
 
+      - name: Build macOS (Catalyst, unsigned)
+        # Versi macOS (Mac Catalyst) dari target iOS yang sama — tampilannya
+        # desktop (sidebar, lihat ContentView), bukan tampilan HP. Build ini
+        # tidak boleh menggagalkan rilis iOS bila Catalyst bermasalah:
+        # continue-on-error, dan langkah rilis di bawah melewatkan file DMG
+        # yang tidak ada (fail_on_unmatched_files default false).
+        continue-on-error: true
+        run: |
+          xcodebuild -project Shisen.xcodeproj \
+            -target Shisen \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64,variant=Mac Catalyst' \
+            CONFIGURATION_BUILD_DIR="$PWD/build-output-mac" \
+            SDKROOT=macosx \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package DMG
+        continue-on-error: true
+        run: |
+          mkdir -p dmg-staging
+          cp -r "build-output-mac/Shisen.app" dmg-staging/
+          ln -s /Applications dmg-staging/Applications
+          hdiutil create -volname "Shisen" -srcfolder dmg-staging -ov -format UDZO "Shisen-macOS.dmg"
+          ls -lh Shisen-macOS.dmg
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Shisen-macOS-dmg
+          path: Shisen-macOS.dmg
+          if-no-files-found: warn
+
       - name: Prepare automatic prerelease tag
         if: github.ref == 'refs/heads/main'
         id: release_tag
@@ -78,7 +114,7 @@ jobs:
           EOF
 
       # Main builds get a unique prerelease; version tags keep their usual release.
-      - name: Publish IPA release
+      - name: Publish release (IPA + DMG)
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
@@ -86,6 +122,8 @@ jobs:
           name: ${{ steps.release_tag.outputs.release_name || github.ref_name }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.ref == 'refs/heads/main' }}
-          files: Shisen-unsigned.ipa
+          files: |
+            Shisen-unsigned.ipa
+            Shisen-macOS.dmg
           body_path: release_notes.md
           generate_release_notes: true
