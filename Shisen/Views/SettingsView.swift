@@ -22,6 +22,14 @@ struct SettingsView: View {
     @State private var showGeminiAlert = false
     @State private var geminiAlertMessage = ""
 
+    /// Field teks yang sedang aktif. Dipakai toolbar keyboard "Selesai":
+    /// tanpa ini keyboard TextEditor "Instruksi Terjemahan" (dan field
+    /// lainnya) tidak bisa ditutup dan pengguna harus keluar dari aplikasi.
+    private enum SettingsField: Hashable {
+        case geminiAPIKey, omdbAPIKey, geminiModel, geminiPrompt
+    }
+    @FocusState private var focusedField: SettingsField?
+
     private static let androidSourceURL = URL(string: "https://github.com/asfaraguest/shisen")!
     private static let forkSourceURL = URL(string: "https://github.com/aruldev9/shisen-ios")!
 
@@ -45,6 +53,13 @@ struct SettingsView: View {
                 aboutSection
             }
             .navigationTitle("Pengaturan")
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Selesai") { focusedField = nil }
+                }
+            }
             .onAppear(perform: refreshGeminiKeyStatus)
             .alert("API Key", isPresented: $showGeminiAlert) {
                 Button("OK", role: .cancel) {}
@@ -153,6 +168,7 @@ struct SettingsView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .textContentType(.password)
+                .focused($focusedField, equals: .geminiAPIKey)
 
             Button("Simpan API key") {
                 saveGeminiAPIKey()
@@ -185,6 +201,7 @@ struct SettingsView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .textContentType(.password)
+                .focused($focusedField, equals: .omdbAPIKey)
 
             Button("Simpan API key OMDb") {
                 saveOMDbAPIKey()
@@ -217,6 +234,7 @@ struct SettingsView: View {
             TextField("Nama model", text: $settings.geminiModel)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .focused($focusedField, equals: .geminiModel)
             Text("Flash Lite direkomendasikan untuk terjemahan lebih cepat.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -235,6 +253,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                 TextEditor(text: $settings.geminiCustomPrompt)
                     .frame(minHeight: 100)
+                    .focused($focusedField, equals: .geminiPrompt)
             }
         }
     }
@@ -252,6 +271,7 @@ struct SettingsView: View {
     private func saveGeminiAPIKey() {
         do {
             try AppSettings.saveGeminiAPIKey(geminiAPIKeyInput)
+            focusedField = nil
             geminiAPIKeyInput = ""
             hasGeminiAPIKey = true
             geminiAlertMessage = "API key Gemini tersimpan aman di Keychain perangkat."
@@ -278,6 +298,7 @@ struct SettingsView: View {
     private func saveOMDbAPIKey() {
         do {
             try AppSettings.saveOMDbAPIKey(omdbAPIKeyInput)
+            focusedField = nil
             omdbAPIKeyInput = ""
             hasOMDbAPIKey = true
             geminiAlertMessage = "API key OMDb tersimpan aman di Keychain perangkat."
