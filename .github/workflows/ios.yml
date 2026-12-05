@@ -6,6 +6,7 @@ name: Build iOS IPA
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   workflow_dispatch:
 
 jobs:
@@ -42,3 +43,13 @@ jobs:
           name: Shisen-unsigned-ipa
           path: Shisen-unsigned.ipa
           if-no-files-found: error
+
+      # Kalau push-nya berupa tag v* (mis. v1.2.5-beta.3), lampirkan
+      # .ipa ke halaman Releases. Rilis dibuat otomatis, tidak perlu
+      # unggah manual lagi.
+      - name: Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Shisen-unsigned.ipa
+          generate_release_notes: true
