@@ -36,21 +36,17 @@ Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditul
 
 ### macOS (Desktop)
 
-| Beranda | Beranda (baris) |
+| Beranda | Pencarian |
 |---|---|
-| <img src="docs/screenshots/mac-01-beranda.jpg" width="430"> | <img src="docs/screenshots/mac-02-beranda-baris.jpg" width="430"> |
+| <img src="docs/screenshots/mac-01-beranda.jpg" width="430"> | <img src="docs/screenshots/mac-03-pencarian.jpg" width="430"> |
 
-| Pencarian | Jadwal |
+| Jadwal | Katalog |
 |---|---|
-| <img src="docs/screenshots/mac-03-pencarian.jpg" width="430"> | <img src="docs/screenshots/mac-04-jadwal.jpg" width="430"> |
+| <img src="docs/screenshots/mac-04-jadwal.jpg" width="430"> | <img src="docs/screenshots/mac-05-katalog.jpg" width="430"> |
 
-| Katalog | Riwayat |
+| Riwayat | Pengaturan |
 |---|---|
-| <img src="docs/screenshots/mac-05-katalog.jpg" width="430"> | <img src="docs/screenshots/mac-06-riwayat.jpg" width="430"> |
-
-| Pengaturan |
-|---|
-| <img src="docs/screenshots/mac-07-pengaturan.jpg" width="430"> |
+| <img src="docs/screenshots/mac-06-riwayat.jpg" width="430"> | <img src="docs/screenshots/mac-07-pengaturan.jpg" width="430"> |
 
 ## Syarat
 
