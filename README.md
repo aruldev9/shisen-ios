@@ -1,6 +1,23 @@
 # Shisen iOS
 
-Port iOS dari Shisen v1.2.5-beta.3 (aplikasi streaming anime Android). Ditulis ulang di SwiftUI. Dibuat oleh teman pengembang asli Shisen. Lisensi GPL-3.0.
+[![Build](https://github.com/aruldev9/shisen-ios/actions/workflows/ios.yml/badge.svg)](https://github.com/aruldev9/shisen-ios/actions)
+[![Swift](https://img.shields.io/badge/Swift-5.0-orange.svg)](https://swift.org)
+[![iOS](https://img.shields.io/badge/iOS-17%2B-blue.svg)](https://developer.apple.com/ios/)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-green.svg)](LICENSE)
+
+Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditulis ulang di SwiftUI dari nol — tanpa dependensi eksternal. Dibuat oleh teman pengembang asli Shisen.
+
+## Fitur
+
+- **Beranda** — anime trending, populer, dan top berdasarkan AniList
+- **Jadwal** — jadwal tayang mingguan (Senin–Minggu, zona Asia/Jakarta)
+- **Katalog** — filter genre (82 genre), tipe, status, dan urutan
+- **Pencarian** — cari anime berdasarkan judul
+- **Detail** — sinopsis, info anime, dan daftar episode lengkap (judul, tanggal tayang, rating IMDb per episode, sinopsis berbahasa Indonesia)
+- **Player** — streaming HLS dengan AVPlayer, subtitle Indonesia, Picture-in-Picture, lanjutkan menonton (resume), lewati opening/ending otomatis (AniSkip), ganti server
+- **Riwayat** — riwayat tontonan dan progres per episode
+- **Favorit** — simpan anime favorit
+- **Pengaturan** — 5 tema warna, ukuran & delay subtitle, latar subtitle, API key OMDb, model Gemini
 
 ## Tampilan
 
@@ -42,3 +59,50 @@ Port iOS dari Shisen v1.2.5-beta.3 (aplikasi streaming anime Android). Ditulis u
 HiAnime dan AniChan mengenkripsi payload stream-nya (AES-256). Tanpa kunci, resolver otomatis jatuh ke Otakudesu / Internet Archive.
 
 Isi `Shisen/Services/Secrets.swift` dengan nilai dari source Android (`HiAnimeClient.java`: `MEGA_KEY`/`MEGA_IV`, `AniChanClient.java`: `activeK`/`activeO`/`activeB`).
+
+## Struktur proyek
+
+```text
+shisen-ios/
+├── .github/workflows/ios.yml   # Build .ipa otomatis di GitHub Actions
+├── Shisen.xcodeproj/            # Project Xcode
+├── Shisen/
+│   ├── ShisenApp.swift         # Entry point aplikasi
+│   ├── Info.plist
+│   ├── Assets.xcassets/        # Ikon aplikasi & warna aksen
+│   ├── Models/                 # Anime, Episode, Genre, StreamSource, SubtitleModels
+│   ├── Views/                  # Home, Schedule, Catalog, Search, Detail,
+│   │                           # Player, History, Settings, AnimeCard, Content
+│   ├── Services/               # AniList, HiAnime, HianimesSe, AniChan, Otakudesu,
+│   │                           # Internet Archive, Kitsu, OMDb, AniSkip,
+│   │                           # StreamResolver, SubtitleService, Secrets, dll.
+│   ├── Store/                  # AppSettings & ShisenStore (SwiftData)
+│   ├── Subtitles/              # Parser, manager & merge engine subtitle
+│   └── Themes/                 # AppTheme (5 tema warna)
+├── docs/screenshots/            # Screenshot aplikasi (dipakai README)
+├── gen_pbxproj.py               # Generator project.pbxproj
+├── verify_project.py            # Verifikasi struktur project
+└── LICENSE                      # GPL-3.0
+```
+
+## Cara kerja
+
+| Bagian | Sumber |
+|---|---|
+| Metadata anime, jadwal, pencarian | AniList GraphQL |
+| Detail episode (judul, tanggal, still) | Kitsu API |
+| Rating IMDb per episode | OMDb API (butuh API key, diisi di Pengaturan) |
+| Terjemahan judul & sinopsis | Gemini |
+| Stream anime | HiAnime → HianimesSe → AniChan → Otakudesu → Internet Archive (otomatis pindah server kalau gagal) |
+| Lewati opening/ending | AniSkip |
+| Subtitle | SubtitleService + Smart Merge |
+
+## Build otomatis
+
+Setiap push ke `main` memicu GitHub Actions (`macos-15`) yang me-build `.ipa` unsigned dan mengunggahnya sebagai artifact **Shisen-unsigned-ipa**.
+
+Setiap push tag `v*` (mis. `v1.2.5-beta.4`) juga melampirkan `.ipa` ke halaman [Releases](../../releases). Setiap perbaikan bug memakai nomor versi baru — tag lama tidak dipakai ulang.
+
+## Lisensi
+
+GPL-3.0 — lihat [LICENSE](LICENSE).
