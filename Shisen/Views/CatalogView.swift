@@ -39,9 +39,7 @@ struct CatalogView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                themeManager.current.background.ignoresSafeArea()
-                VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                     #if targetEnvironment(macCatalyst)
                     Text("Katalog")
                         .font(.system(size: 36, weight: .heavy))
@@ -109,7 +107,10 @@ struct CatalogView: View {
                         }
                     }
                 }
-            }
+                #if !targetEnvironment(macCatalyst)
+                .padding(.top, 6)
+                #endif
+                .background { themeManager.current.background.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)

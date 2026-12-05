@@ -20,9 +20,7 @@ struct ScheduleView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                themeManager.current.background.ignoresSafeArea()
-                VStack(spacing: 0) {
+            VStack(spacing: 0) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
                             ForEach(days.indices, id: \.self) { idx in
@@ -202,7 +200,10 @@ struct ScheduleView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
+                #if !targetEnvironment(macCatalyst)
+                .padding(.top, 6)
+                #endif
+                .background { themeManager.current.background.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)

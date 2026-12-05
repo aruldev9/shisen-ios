@@ -25,9 +25,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                themeManager.current.background.ignoresSafeArea()
-                ScrollView {
+            ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         if let featured = trending.first ?? nowAiring.first {
                             iosHeroCard(anime: featured)
@@ -65,7 +63,11 @@ struct HomeView: View {
                     .padding(.vertical, 12)
                 }
                 .refreshable { await loadAll() }
-            }
+                .padding(.top, 6)
+                #if !targetEnvironment(macCatalyst)
+                .safeAreaPadding(.top, 8)
+                #endif
+                .background { themeManager.current.background.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
@@ -345,6 +347,8 @@ struct MacHomeView: View {
                 }
                 .ignoresSafeArea(edges: .top)
                 .refreshable { await loadAll() }
+                .padding(.top, 6)
+                .background { themeManager.current.background.ignoresSafeArea() }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedAnime) { anime in

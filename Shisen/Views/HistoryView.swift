@@ -15,8 +15,7 @@ struct HistoryView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                themeManager.current.background.ignoresSafeArea()
+            VStack(spacing: 0) {
                 let entries = store.historyList()
                 if entries.isEmpty {
                     VStack(spacing: 12) {
@@ -158,6 +157,10 @@ struct HistoryView: View {
                     #endif
                 }
             }
+            #if !targetEnvironment(macCatalyst)
+            .padding(.top, 6)
+            #endif
+            .background { themeManager.current.background.ignoresSafeArea() }
             .toolbar(.hidden, for: .navigationBar)
             .alert("Hapus semua riwayat?", isPresented: $showClearConfirm) {
                 Button("Hapus", role: .destructive) { store.clearAllHistory() }

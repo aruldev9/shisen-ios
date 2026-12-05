@@ -7,6 +7,7 @@ import SwiftUI
 
 /// Search across AniList and HiAnime. Mirrors MainActivity's search flow.
 struct SearchView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var settings: AppSettings
 
@@ -138,8 +139,24 @@ struct SearchView: View {
         #if targetEnvironment(macCatalyst)
         .toolbar(.hidden, for: .navigationBar)
         #else
+        .navigationBarBackButtonHidden(true)
         .navigationTitle("Cari")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .liquidGlassCircle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Kembali")
+            }
+        }
         #endif
         .navigationDestination(item: $selectedAnime) { anime in
             DetailView(anime: anime)

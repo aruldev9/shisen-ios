@@ -143,15 +143,34 @@ struct DetailView: View {
         }
         #else
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .liquidGlassCircle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Kembali")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     store.toggleBookmark(anime)
                     isBookmarked = store.isBookmarked(slug: anime.storageKey)
                 } label: {
                     Image(systemName: isBookmarked ? "heart.fill" : "heart")
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(isBookmarked ? themeManager.current.accent : .primary)
+                        .frame(width: 36, height: 36)
+                        .liquidGlassCircle()
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isBookmarked ? "Hapus dari favorit" : "Tambahkan ke favorit")
             }
         }
         .onAppear {
