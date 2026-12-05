@@ -445,7 +445,7 @@ final class PlayerViewModel: ObservableObject {
                 await handlePlaybackFailure(source: source, error: nil)
             }
             // Resume prompt (mirrors PlayerActivity's resume dialog).
-            if let progress = store.episodeProgress(slug: anime.slug, episode: currentEpisode.number),
+            if let progress = store.episodeProgress(slug: anime.storageKey, episode: currentEpisode.number),
                ShisenStore.shouldResume(progressMs: progress.progressMs, durationMs: progress.durationMs) {
                 resumePositionMs = progress.progressMs
                 showResumePrompt = true
@@ -567,12 +567,12 @@ final class PlayerViewModel: ObservableObject {
         guard duration > 0 else { return }
         let progressMs = Int64(currentTime * 1000)
         let durationMs = Int64(duration * 1000)
-        store.saveWatchProgress(slug: anime.slug, episode: currentEpisode.number,
+        store.saveWatchProgress(slug: anime.storageKey, episode: currentEpisode.number,
                                 progressMs: progressMs, durationMs: durationMs)
         store.saveHistory(anime: anime, episode: currentEpisode.number,
                           progressMs: progressMs, durationMs: durationMs)
         if Double(progressMs) / Double(durationMs) > 0.9 {
-            store.markEpisodeWatched(slug: anime.slug, episode: currentEpisode.number)
+            store.markEpisodeWatched(slug: anime.storageKey, episode: currentEpisode.number)
         }
     }
 
@@ -597,7 +597,7 @@ final class PlayerViewModel: ObservableObject {
         // AVPlayerItem loads — fetch once, lazily, from the time observer.
         if !aniSkipFetched, duration > 60, currentSource?.skipTimes == nil {
             aniSkipFetched = true
-            let malId = anime.idMal > 0 ? anime.idMal : store.malId(for: anime.slug)
+            let malId = anime.idMal > 0 ? anime.idMal : store.malId(for: anime.storageKey)
             Task {
                 let skips = await AniSkipClient.getSkipTimes(
                     malId: malId, episodeNumber: currentEpisode.number,
@@ -831,6 +831,43 @@ struct PlayerView: View {
                                                                startIndex: startIndex))
     }
 
+    /// Layar loading ala Nuvio: banner anime + judul sebagai latar saat
+    /// stream dicari/dimuat, supaya tidak menampilkan frame/poster lama di
+    /// layar hitam. Hilang sendiri begitu video mulai diputar.
+    private var loadingBackdrop: some View {
+        ZStack {
+            AsyncImage(url: URL(string: anime.banner.isEmpty ? anime.poster : anime.banner)) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: Color(red: 0.07, green: 0.07, blue: 0.11)
+                }
+            }
+            LinearGradient(colors: [.black.opacity(0.3), .black.opacity(0.8)],
+                           startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 10) {
+                Spacer()
+                Text(anime.displayTitle)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(.horizontal, 24)
+                Text("Episode \(viewModel.currentEpisode.number)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                ProgressView().tint(.white).scaleEffect(1.2)
+                Text(viewModel.currentServerName.isEmpty
+                     ? "Mencari stream Episode \(viewModel.currentEpisode.number)…"
+                     : "Memuat dari \(viewModel.currentServerName)…")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+            }
+            .padding(.vertical, 20)
+        }
+        .clipped()
+    }
+
     private let speeds: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
     private var videoScalingMode: VideoScalingMode {
         VideoScalingMode(rawValue: videoScalingModeRaw) ?? .fit
@@ -864,15 +901,9 @@ struct PlayerView: View {
                             })
 
                 if viewModel.isLoading || viewModel.isPreparingPlayback {
-                    VStack(spacing: 12) {
-                        ProgressView().tint(.white).scaleEffect(1.4)
-                        Text(viewModel.currentServerName.isEmpty
-                             ? "Mencari stream Episode \(viewModel.currentEpisode.number)…"
-                             : "Memuat dari \(viewModel.currentServerName)…")
-                            .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                    .allowsHitTesting(false)
+                    loadingBackdrop
+                        .frame(width: stageSize.width, height: stageSize.height)
+                        .allowsHitTesting(false)
                 }
 
                 if controlsVisible && !isVideoLocked {
