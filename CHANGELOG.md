@@ -1,6 +1,18 @@
 # Changelog
 
-Semua perubahan penting pada proyek **Shisen iOS** dicatat di file ini.
+Semua perubahan penting pada proyek **Shisen iOS & Mac OS** dicatat di file ini.
+
+## [v1.2.7] - 2026-12-06
+
+### Ditambahkan
+- **Versi macOS (Mac Catalyst, Universal)** — aplikasi desktop dengan tampilan ala Netflix/Nuvio: hero banner, baris poster besar, navigasi atas; tersedia sebagai `Shisen-macOS.dmg` di halaman Releases.
+- **Judul episode di player** — judul episode tampil di layar loading dan bar atas player.
+
+### Diperbaiki & Ditingkatkan
+- **Spanduk "cancelled" tidak lagi muncul** — error pembatalan saat pindah tab/menu (termasuk `URLError(.cancelled)`) kini diabaikan.
+- **Subtitle tidak lagi tertutup dock macOS** saat kontrol player tampil.
+- Build macOS kini memakai scheme Xcode bersama dan binary Universal (Apple Silicon & Intel); DMG tidak lagi dibuat bila executable gagal terbentuk.
+- Pembaruan dokumentasi `README.md` (penjelasan versi macOS, screenshot desktop, dan cara install DMG).
 
 ## [v1.2.5-beta.4] - 2026-12-05
 
