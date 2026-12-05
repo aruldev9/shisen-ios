@@ -1,11 +1,12 @@
-# Shisen iOS
+# Shisen iOS & Mac OS v1.2.7
 
 [![Build](https://github.com/aruldev9/shisen-ios/actions/workflows/ios.yml/badge.svg)](https://github.com/aruldev9/shisen-ios/actions)
 [![Swift](https://img.shields.io/badge/Swift-5.0-orange.svg)](https://swift.org)
 [![iOS](https://img.shields.io/badge/iOS-17%2B-blue.svg)](https://developer.apple.com/ios/)
+[![macOS](https://img.shields.io/badge/macOS-14%2B-blue.svg)](https://developer.apple.com/macos/)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-green.svg)](LICENSE)
 
-Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditulis ulang di SwiftUI dari nol — tanpa dependensi eksternal. Dibuat oleh teman pengembang asli Shisen.
+Port iOS **dan macOS** dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditulis ulang di SwiftUI dari nol — tanpa dependensi eksternal. Versi macOS-nya (Mac Catalyst, Universal: Apple Silicon & Intel) punya tampilan desktop ala Netflix/Nuvio. Dibuat oleh teman pengembang asli Shisen.
 
 ## Fitur
 
@@ -50,18 +51,32 @@ Port iOS dari **Shisen v1.2.5-beta.3** (aplikasi streaming anime Android), ditul
 
 ## Syarat
 
-- iPhone iOS 17 ke atas
-- Mac macOS 14 ke atas (Apple Silicon & Intel, Universal)
-- Apple ID (gratis bisa, sertifikat berlaku 7 hari)
-- Mac dengan Xcode 16+ (kalau mau build sendiri)
+**Untuk install (tanpa build):**
+- iPhone iOS 17 ke atas, atau Mac macOS 14 ke atas (Apple Silicon & Intel, Universal)
+- Apple ID (gratis bisa, sertifikat berlaku 7 hari) — hanya untuk install .ipa ke iPhone
+- **Tidak perlu Xcode** — Xcode hanya dibutuhkan kalau mau build sendiri (Opsi B)
+
+**Untuk build sendiri (Opsi B):**
+- Mac dengan Xcode 16+
 
 ## Cara install
 
-### Opsi A — unduh .ipa dari halaman Releases (tanpa build)
+### iPhone — unduh .ipa dari halaman Releases
 
 1. Buka halaman [Releases](../../releases), unduh file `Shisen-unsigned.ipa` dari rilis terbaru.
 2. Install .ipa-nya ke iPhone pakai [Sideloadly](https://sideloadly.io/) (Mac/Windows) atau AltStore.
 3. Di iPhone: Pengaturan → Umum → Manajemen VPN & Perangkat → percayai profil developer Apple ID kamu.
+
+### macOS — unduh .dmg dari halaman Releases
+
+Tidak perlu Xcode, tidak perlu Apple ID, tidak perlu build — cukup unduh dan seret:
+
+1. Buka halaman [Releases](../../releases), unduh file `Shisen-macOS.dmg` dari rilis terbaru.
+2. Double-click file `.dmg`-nya sampai jendela Shisen terbuka.
+3. Seret ikon `Shisen.app` ke folder `Applications` (atau ke ikon Applications di jendela yang sama).
+4. Buka dari Launchpad/Applications. Pertama kali dibuka, macOS menampilkan peringatan karena aplikasi belum ditandatangani: klik kanan `Shisen.app` → **Open** → **Open**.
+5. Kalau macOS tetap menolak: buka Pengaturan Sistem → Privasi & Keamanan → gulir ke bawah → klik **Open Anyway** di samping nama Shisen, lalu buka lagi aplikasinya.
+6. Selesai — aplikasi langsung bisa dipakai, riwayat tontonan tersimpan di Mac kamu masing-masing.
 
 ### Opsi B — build sendiri di Xcode
 
