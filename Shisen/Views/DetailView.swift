@@ -371,7 +371,18 @@ struct DetailView: View {
             ? "S\(episode.seasonNumber) E\(episode.number)" : "E\(episode.number)"
         return Button {
             if let idx = episodes.firstIndex(where: { $0.number == episode.number }) {
-                playerSelection = PlayerSelection(episodes: episodes, startIndex: idx)
+                // Teruskan judul Indonesia (hasil terjemahan Gemini) ke player,
+                // supaya judul episode tampil di layar loading dan bar atas.
+                // Episode yang belum sempat diterjemahkan memakai judul aslinya.
+                let playerEpisodes = episodes.map { episode in
+                    var copy = episode
+                    if let translated = translatedEpisodeTitles[episode.id],
+                       !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        copy.title = translated
+                    }
+                    return copy
+                }
+                playerSelection = PlayerSelection(episodes: playerEpisodes, startIndex: idx)
             }
         } label: {
             HStack(spacing: 0) {

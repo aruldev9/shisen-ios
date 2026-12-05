@@ -831,6 +831,13 @@ struct PlayerView: View {
                                                                startIndex: startIndex))
     }
 
+    /// Judul episode yang sedang diputar (sudah diterjemahkan ke Bahasa
+    /// Indonesia oleh DetailView sebelum player dibuka). Kosong bila episode
+    /// belum punya judul — pemanggil menampilkan "Episode N" saja.
+    private var currentEpisodeTitle: String {
+        viewModel.currentEpisode.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Layar loading ala Nuvio: banner anime + judul sebagai latar saat
     /// stream dicari/dimuat, supaya tidak menampilkan frame/poster lama di
     /// layar hitam. Hilang sendiri begitu video mulai diputar.
@@ -852,6 +859,14 @@ struct PlayerView: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .padding(.horizontal, 24)
+                if !currentEpisodeTitle.isEmpty {
+                    Text(currentEpisodeTitle)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, 24)
+                }
                 Text("Episode \(viewModel.currentEpisode.number)")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
@@ -1175,6 +1190,12 @@ struct PlayerView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                     .foregroundStyle(.white)
+                if !currentEpisodeTitle.isEmpty {
+                    Text(currentEpisodeTitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(0.9))
+                }
                 Text("Episode \(viewModel.currentEpisode.number)" +
                      (viewModel.currentServerName.isEmpty ? "" : " • \(viewModel.currentServerName)"))
                     .font(.system(size: 11))
