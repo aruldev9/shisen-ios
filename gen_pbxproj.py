@@ -280,7 +280,7 @@ common_target = {
     "SUPPORTS_MACCATALYST": "YES",
     "SWIFT_EMBED_LIBRARIES_WITH_INSTALL": "YES",
     "SWIFT_VERSION": "5.0",
-    "TARGETED_DEVICE_FAMILY": "\"1,2\"",
+    "TARGETED_DEVICE_FAMILY": "\"1,2,6\"",
 }
 debug_target = dict(common_target)
 debug_target["DEBUG_INFORMATION_FORMAT"] = "dwarf"
