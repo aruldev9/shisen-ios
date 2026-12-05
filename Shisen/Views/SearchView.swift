@@ -108,8 +108,12 @@ struct SearchView: View {
                 Spacer()
             }
         }
+        #if targetEnvironment(macCatalyst)
+        .toolbar(.hidden, for: .navigationBar)
+        #else
         .navigationTitle("Cari")
         .navigationBarTitleDisplayMode(.inline)
+        #endif
         .navigationDestination(item: $selectedAnime) { anime in
             DetailView(anime: anime)
         }

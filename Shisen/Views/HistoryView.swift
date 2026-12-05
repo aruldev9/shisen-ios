@@ -158,6 +158,9 @@ struct HistoryView: View {
                     #endif
                 }
             }
+            #if targetEnvironment(macCatalyst)
+            .toolbar(.hidden, for: .navigationBar)
+            #else
             .navigationTitle("Riwayat")
             .toolbar {
                 if !store.historyList().isEmpty {
@@ -166,6 +169,7 @@ struct HistoryView: View {
                     }
                 }
             }
+            #endif
             .alert("Hapus semua riwayat?", isPresented: $showClearConfirm) {
                 Button("Hapus", role: .destructive) { store.clearAllHistory() }
                 Button("Batal", role: .cancel) {}
@@ -255,7 +259,11 @@ struct FavoritesView: View {
                     }
                 }
             }
+            #if targetEnvironment(macCatalyst)
+            .toolbar(.hidden, for: .navigationBar)
+            #else
             .navigationTitle("Favorit")
+            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }

@@ -165,7 +165,11 @@ struct ScheduleView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+            #if targetEnvironment(macCatalyst)
+            .toolbar(.hidden, for: .navigationBar)
+            #else
             .navigationTitle("Jadwal")
+            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }

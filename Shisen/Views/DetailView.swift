@@ -55,6 +55,7 @@ struct DetailView: View {
     // Ukuran khusus Mac (Catalyst): kartu episode iPhone terlalu kecil di
     // jendela desktop. iOS memakai nilai aslinya.
     #if targetEnvironment(macCatalyst)
+    private let horizontalPad: CGFloat = 44
     private let episodeThumbWidth: CGFloat = 260
     private let episodeThumbHeight: CGFloat = 146
     private let episodeTitleFontSize: CGFloat = 18
@@ -64,6 +65,7 @@ struct DetailView: View {
     private let episodeWatchedFontSize: CGFloat = 13
     private let episodeProgressWidth: CGFloat = 280
     #else
+    private let horizontalPad: CGFloat = 16
     private let episodeThumbWidth: CGFloat = 112
     private let episodeThumbHeight: CGFloat = 124
     private let episodeTitleFontSize: CGFloat = 15
@@ -181,10 +183,14 @@ struct DetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(translatedSynopsis ?? HTMLHelper.cleanSynopsis(anime.synopsis))
                 .font(.system(size: episodeBodyFontSize + 1))
-                .lineSpacing(3)
+                .lineSpacing(4)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
+                #if targetEnvironment(macCatalyst)
+                .frame(maxWidth: 860, alignment: .leading)
+                #else
                 .frame(maxWidth: .infinity, alignment: .leading)
+                #endif
                 .fixedSize(horizontal: false, vertical: true)
             if isTranslatingSynopsis {
                 Label("Menerjemahkan sinopsis ke Bahasa Indonesia…", systemImage: "text.bubble")
@@ -197,7 +203,7 @@ struct DetailView: View {
                     .foregroundStyle(.orange)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, horizontalPad)
     }
 
     private func translateSynopsisIfNeeded() async {
@@ -309,7 +315,7 @@ struct DetailView: View {
 
                         HStack(spacing: 12) {
                             if anime.year > 0 {
-                                Text("\(anime.season.capitalized) \(anime.year)")
+                                Text("\(anime.season.capitalized) \(String(anime.year))")
                                     .font(.system(size: 16, weight: .bold))
                                     .foregroundStyle(.white)
                             }
@@ -466,7 +472,7 @@ struct DetailView: View {
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, horizontalPad)
     }
 
     private func metaChip(_ text: String) -> some View {
@@ -490,7 +496,7 @@ struct DetailView: View {
                         .cornerRadius(14)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, horizontalPad)
         }
     }
 
@@ -505,30 +511,30 @@ struct DetailView: View {
                     ProgressView()
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, horizontalPad)
             if let episodeError {
                 Text(episodeError)
                     .font(.footnote)
                     .foregroundStyle(.orange)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalPad)
             }
             if let episodeMetadataError {
                 Text(episodeMetadataError)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalPad)
             }
             if let episodeRatingError {
                 Text(episodeRatingError)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalPad)
             } else if !hasOMDbAPIKey,
                       displayedEpisodes.contains(where: { $0.seasonNumber > 0 }) {
                 Text("Tambahkan API key OMDb di Pengaturan untuk melihat rating IMDb per episode.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontalPad)
             }
             if isTranslatingEpisodeTitles {
                 Text("Menerjemahkan judul episode ke Bahasa Indonesia…")

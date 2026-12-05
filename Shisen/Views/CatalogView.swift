@@ -93,7 +93,11 @@ struct CatalogView: View {
                     }
                 }
             }
+            #if targetEnvironment(macCatalyst)
+            .toolbar(.hidden, for: .navigationBar)
+            #else
             .navigationTitle("Katalog")
+            #endif
             .navigationDestination(item: $selectedAnime) { anime in
                 DetailView(anime: anime)
             }

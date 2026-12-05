@@ -829,6 +829,11 @@ struct PlayerView: View {
     @State private var hideControlsTask: Task<Void, Never>?
     @State private var gestureHUDTask: Task<Void, Never>?
     @State private var macVolume: Float = 1.0
+    @State private var showMacScalingPopover = false
+    @State private var showMacSpeedPopover = false
+    @State private var showMacSubtitlePopover = false
+    @State private var showMacSourcePopover = false
+    @State private var showMacEpisodePopover = false
 
     init(anime: Anime, episodes: [Episode], startIndex: Int) {
         self.anime = anime
@@ -985,8 +990,8 @@ struct PlayerView: View {
                     #if targetEnvironment(macCatalyst)
                     let subSize = CGFloat(settings.subtitleFontSize) * 1.35
                     let subPositionRatio = (controlsVisible && !isVideoLocked)
-                        ? min(settings.subtitleVerticalPosition, 0.74)
-                        : settings.subtitleVerticalPosition
+                        ? min(settings.subtitleVerticalPosition, 0.81)
+                        : min(settings.subtitleVerticalPosition + 0.03, 0.93)
                     #else
                     let subSize = CGFloat(settings.subtitleFontSize)
                     let subPositionRatio = settings.subtitleVerticalPosition
@@ -1270,6 +1275,7 @@ struct PlayerView: View {
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(.black.opacity(0.45), in: Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.leftArrow, modifiers: [])
@@ -1281,21 +1287,186 @@ struct PlayerView: View {
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
                         .background(.black.opacity(0.45), in: Circle())
+                        .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .accessibilityLabel("Maju 10 detik")
 
-                Group {
-                    videoScalingMenu
-                    speedMenu
-                    subtitleMenu
-                    sourceMenu
-                    episodeMenu
+                macActionCircleButton(icon: "aspectratio", label: "Ukuran video") {
+                    showMacScalingPopover = true
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .popover(isPresented: $showMacScalingPopover) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Ukuran Video")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 6)
+                        ForEach(VideoScalingMode.allCases, id: \.self) { mode in
+                            Button {
+                                videoScalingModeRaw = mode.rawValue
+                                showMacScalingPopover = false
+                            } label: {
+                                HStack {
+                                    Text(mode.title)
+                                    Spacer()
+                                    if videoScalingMode == mode {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(themeManager.current.accent)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(8)
+                    .frame(minWidth: 180)
+                }
+
+                macActionCircleButton(icon: "gauge.with.dots.needle.67percent", label: "Kecepatan") {
+                    showMacSpeedPopover = true
+                }
+                .popover(isPresented: $showMacSpeedPopover) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Kecepatan Putar")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 6)
+                        ForEach(speeds, id: \.self) { speed in
+                            Button {
+                                viewModel.setSpeed(speed)
+                                showMacSpeedPopover = false
+                            } label: {
+                                HStack {
+                                    Text(String(format: "%.2g×", speed))
+                                    Spacer()
+                                    if viewModel.playbackSpeed == speed {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(themeManager.current.accent)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(8)
+                    .frame(minWidth: 160)
+                }
+
+                macActionCircleButton(icon: "captions.bubble", label: "Subtitle") {
+                    showMacSubtitlePopover = true
+                }
+                .popover(isPresented: $showMacSubtitlePopover) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Subtitle")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 6)
+                        ForEach(PlayerViewModel.SubtitleChoice.allCases, id: \.self) { choice in
+                            Button {
+                                showMacSubtitlePopover = false
+                                Task { await viewModel.selectSubtitle(choice) }
+                            } label: {
+                                HStack {
+                                    Text(choice.title)
+                                    Spacer()
+                                    if viewModel.subtitleChoice == choice {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(themeManager.current.accent)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(8)
+                    .frame(minWidth: 200)
+                }
+
+                macActionCircleButton(icon: "antenna.radiowaves.left.and.right", label: "Server") {
+                    showMacSourcePopover = true
+                }
+                .popover(isPresented: $showMacSourcePopover) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Server Stream")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 6)
+                        ForEach([
+                            ("HiAnime", StreamResolver.PreferredServer.hianime),
+                            ("HiAnimes.se", StreamResolver.PreferredServer.hianimesSe),
+                            ("AniChan", StreamResolver.PreferredServer.anichan),
+                            ("Otakudesu", StreamResolver.PreferredServer.otakudesu)
+                        ], id: \.0) { label, srv in
+                            Button {
+                                viewModel.switchServer(srv)
+                                showMacSourcePopover = false
+                            } label: {
+                                HStack {
+                                    Text(label)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(8)
+                    .frame(minWidth: 160)
+                }
+
+                macActionCircleButton(icon: "list.bullet", label: "Episode") {
+                    showMacEpisodePopover = true
+                }
+                .popover(isPresented: $showMacEpisodePopover) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Pilih Episode")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 6)
+                            ForEach(episodes.indices, id: \.self) { idx in
+                                let ep = episodes[idx]
+                                Button {
+                                    showMacEpisodePopover = false
+                                    viewModel.switchEpisode(to: idx)
+                                } label: {
+                                    HStack {
+                                        Text("Ep \(ep.number)\(ep.title.isEmpty ? "" : " — \(ep.title)")")
+                                            .lineLimit(1)
+                                        Spacer()
+                                        if idx == viewModel.currentIndex {
+                                            Image(systemName: "checkmark")
+                                                .foregroundStyle(themeManager.current.accent)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(8)
+                    }
+                    .frame(width: 280, height: min(360, CGFloat(episodes.count) * 38 + 44))
+                }
 
                 if viewModel.hasNextEpisode {
                     Button { viewModel.playNextEpisode() } label: {
@@ -1342,6 +1513,20 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.9))
             }
         }
+    }
+
+    private func macActionCircleButton(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(.black.opacity(0.45), in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
     }
     #endif
 

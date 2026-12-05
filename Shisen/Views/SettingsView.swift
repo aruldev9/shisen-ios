@@ -40,44 +40,14 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             #if targetEnvironment(macCatalyst)
-            ZStack {
-                themeManager.current.background.ignoresSafeArea()
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Pengaturan")
-                        .font(.system(size: 36, weight: .heavy))
-                        .padding(.horizontal, 44)
-                        .padding(.top, 76)
-                        .padding(.bottom, 8)
-                        .frame(maxWidth: 980, alignment: .leading)
-                    Form {
-                        themeSection
-                        subtitleSection
-                        aiSubtitleSection
-                        geminiAPIKeySection
-                        omdbAPIKeySection
-                        geminiModelSection
-                        geminiPromptSection
-                        playerSection
-                        contentSection
-                        streamSection
-                        aboutSection
-                    }
-                    .formStyle(.grouped)
-                    .scrollContentBackground(.hidden)
-                    .font(.system(size: 16))
-                    .controlSize(.large)
-                    .environment(\.defaultMinListRowHeight, 46)
-                    .frame(maxWidth: 980)
+            macSettingsView
+                .toolbar(.hidden, for: .navigationBar)
+                .onAppear(perform: refreshGeminiKeyStatus)
+                .alert("API Key", isPresented: $showGeminiAlert) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(geminiAlertMessage)
                 }
-                .frame(maxWidth: .infinity)
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .onAppear(perform: refreshGeminiKeyStatus)
-            .alert("API Key", isPresented: $showGeminiAlert) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(geminiAlertMessage)
-            }
             #else
             Form {
                 themeSection
@@ -420,4 +390,358 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
         }
     }
+
+    #if targetEnvironment(macCatalyst)
+    private var macSettingsView: some View {
+        ZStack {
+            themeManager.current.background.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Pengaturan")
+                            .font(.system(size: 36, weight: .heavy))
+                        Text("Sesuaikan tema, tampilan subtitle, terjemahan AI, pemutar, dan API key.")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 76)
+
+                    // Tema
+                    macCard(title: "Tema Tampilan", icon: "paintpalette.fill") {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 12) {
+                            ForEach(AppTheme.all) { theme in
+                                let active = themeManager.currentTheme == theme
+                                Button {
+                                    themeManager.setTheme(theme)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Circle()
+                                            .fill(theme.accent)
+                                            .frame(width: 18, height: 18)
+                                        Text(theme.displayName)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 0)
+                                        if active {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundStyle(theme.accent)
+                                        }
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                                    .background(
+                                        active ? theme.accent.opacity(0.14) : themeManager.current.background.opacity(0.55),
+                                        in: RoundedRectangle(cornerRadius: 12)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(active ? theme.accent : Color.primary.opacity(0.08), lineWidth: active ? 1.5 : 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    // Subtitle
+                    macCard(title: "Subtitle", icon: "captions.bubble.fill") {
+                        VStack(alignment: .leading, spacing: 18) {
+                            HStack {
+                                Text("Bahasa Default")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Spacer()
+                                HStack(spacing: 8) {
+                                    macPillChoice(title: "Indonesia", active: settings.defaultSubtitleLang == "id") {
+                                        settings.defaultSubtitleLang = "id"
+                                    }
+                                    macPillChoice(title: "English", active: settings.defaultSubtitleLang == "en") {
+                                        settings.defaultSubtitleLang = "en"
+                                    }
+                                    macPillChoice(title: "Mati", active: settings.defaultSubtitleLang == AppSettings.subLangOff) {
+                                        settings.defaultSubtitleLang = AppSettings.subLangOff
+                                    }
+                                }
+                            }
+
+                            Divider().opacity(0.15)
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Ukuran Font")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Text("\(Int(settings.subtitleFontSize)) pt")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(themeManager.current.accent)
+                                }
+                                Slider(value: $settings.subtitleFontSize, in: 14...25, step: 1)
+                                    .tint(themeManager.current.accent)
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Posisi Subtitle")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Text("\(Int(((1 - settings.subtitleVerticalPosition) * 100).rounded()))% dari bawah")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(themeManager.current.accent)
+                                }
+                                Slider(value: $settings.subtitleVerticalPosition,
+                                       in: AppSettings.minimumSubtitleVerticalPosition...AppSettings.maximumSubtitleVerticalPosition,
+                                       step: 0.01)
+                                    .tint(themeManager.current.accent)
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Delay Subtitle")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Text(offsetLabel)
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(themeManager.current.accent)
+                                }
+                                Slider(value: Binding(
+                                    get: { Double(settings.subtitleOffsetMs) / 1000 },
+                                    set: { settings.subtitleOffsetMs = Int64($0 * 1000) }
+                                ), in: -5...5, step: 0.5)
+                                    .tint(themeManager.current.accent)
+                            }
+
+                            Divider().opacity(0.15)
+
+                            Toggle(isOn: $settings.subtitleBackgroundEnabled) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Latar Belakang Subtitle")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Text("Tambahkan kotak gelap transparan di belakang teks subtitle.")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .tint(themeManager.current.accent)
+                        }
+                    }
+
+                    // Pemutar Video
+                    macCard(title: "Pemutar Video", icon: "play.rectangle.fill") {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Toggle(isOn: $settings.autoSkipEnabled) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Lewati OP/ED Otomatis")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Text("Otomatis melompati intro dan outro jika data AniSkip tersedia.")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .tint(themeManager.current.accent)
+
+                            Divider().opacity(0.15)
+
+                            HStack {
+                                Text("Kecepatan Default")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Spacer()
+                                HStack(spacing: 8) {
+                                    ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { spd in
+                                        macPillChoice(title: String(format: "%.2g×", spd),
+                                                      active: settings.playbackSpeed == spd) {
+                                            settings.playbackSpeed = spd
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // AI Subtitle & API Keys
+                    macCard(title: "AI Subtitle & API Key", icon: "sparkles") {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Toggle(isOn: $settings.geminiTranslationEnabled) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Terjemahkan Subtitle dengan Gemini")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Text("Terjemahkan subtitle Inggris ke Bahasa Indonesia secara otomatis (60 baris/batch).")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .tint(themeManager.current.accent)
+
+                            Divider().opacity(0.15)
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("API Key Gemini")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Label(hasGeminiAPIKey ? "Tersimpan" : "Belum diatur",
+                                          systemImage: hasGeminiAPIKey ? "checkmark.circle.fill" : "key")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(hasGeminiAPIKey ? .green : .secondary)
+                                }
+                                HStack(spacing: 10) {
+                                    SecureField("Masukkan API key Gemini…", text: $geminiAPIKeyInput)
+                                        .textFieldStyle(.plain)
+                                        .font(.system(size: 14))
+                                        .padding(11)
+                                        .background(themeManager.current.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                                        .focused($focusedField, equals: .geminiAPIKey)
+                                    Button("Simpan") { saveGeminiAPIKey() }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(themeManager.current.accent)
+                                        .disabled(geminiAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                    if hasGeminiAPIKey {
+                                        Button("Hapus", role: .destructive) { deleteGeminiAPIKey() }
+                                            .buttonStyle(.bordered)
+                                    }
+                                }
+                                HStack(spacing: 16) {
+                                    Link("Buat API key Gemini", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                                    Link("Lihat kuota & penggunaan", destination: URL(string: "https://aistudio.google.com/rate-limit?timeRange=last-28-days")!)
+                                }
+                                .font(.system(size: 13))
+                            }
+
+                            Divider().opacity(0.15)
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("API Key OMDb (Rating IMDb Episode)")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Label(hasOMDbAPIKey ? "Tersimpan" : "Belum diatur",
+                                          systemImage: hasOMDbAPIKey ? "checkmark.circle.fill" : "key")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(hasOMDbAPIKey ? .green : .secondary)
+                                }
+                                HStack(spacing: 10) {
+                                    SecureField("Masukkan API key OMDb…", text: $omdbAPIKeyInput)
+                                        .textFieldStyle(.plain)
+                                        .font(.system(size: 14))
+                                        .padding(11)
+                                        .background(themeManager.current.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                                        .focused($focusedField, equals: .omdbAPIKey)
+                                    Button("Simpan") { saveOMDbAPIKey() }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(themeManager.current.accent)
+                                        .disabled(omdbAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                    if hasOMDbAPIKey {
+                                        Button("Hapus", role: .destructive) { deleteOMDbAPIKey() }
+                                            .buttonStyle(.bordered)
+                                    }
+                                }
+                                Link("Buat API key OMDb", destination: URL(string: "https://www.omdbapi.com/apikey.aspx")!)
+                                    .font(.system(size: 13))
+                            }
+
+                            Divider().opacity(0.15)
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Model Gemini")
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Spacer()
+                                    Button("Reset ke Default") {
+                                        settings.geminiModel = AppSettings.defaultGeminiModel
+                                    }
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .disabled(settings.geminiModel == AppSettings.defaultGeminiModel)
+                                }
+                                TextField("Nama model", text: $settings.geminiModel)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 14))
+                                    .padding(11)
+                                    .background(themeManager.current.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                                    .focused($focusedField, equals: .geminiModel)
+                            }
+                        }
+                    }
+
+                    // Konten & Tentang
+                    macCard(title: "Konten & Tentang", icon: "info.circle.fill") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Toggle(isOn: $settings.safeMode) {
+                                Text("Mode Aman (sembunyikan konten dewasa)")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            .tint(themeManager.current.accent)
+
+                            Divider().opacity(0.15)
+
+                            HStack {
+                                Text("Kunci Dekripsi Stream")
+                                    .font(.system(size: 14))
+                                Spacer()
+                                Text(keysConfigured ? "Terisi" : "Belum diisi")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(keysConfigured ? .green : .orange)
+                            }
+
+                            HStack {
+                                Text("Versi Aplikasi")
+                                    .font(.system(size: 14))
+                                Spacer()
+                                Text("1.2.5-beta.4 (Mac Desktop)")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            HStack(spacing: 16) {
+                                Link("Fork by aruldev9", destination: Self.forkSourceURL)
+                                Link("Source Android (GitHub)", destination: Self.androidSourceURL)
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                        }
+                    }
+                }
+                .padding(.horizontal, 44)
+                .padding(.bottom, 48)
+                .frame(maxWidth: 960)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func macCard<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.primary)
+            content()
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(themeManager.current.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private func macPillChoice(title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(active ? .white : .primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    active ? themeManager.current.accent : themeManager.current.background.opacity(0.6),
+                    in: Capsule()
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(active ? themeManager.current.accent : Color.primary.opacity(0.12), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
 }

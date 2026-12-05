@@ -59,6 +59,7 @@ struct ContentView: View {
             if let titlebar = scene.titlebar {
                 titlebar.titleVisibility = .hidden
                 titlebar.toolbar = nil
+                titlebar.separatorStyle = .none
             }
         }
     }
@@ -124,7 +125,7 @@ private struct MacRootShell: View {
 
             if detailDepth == 0 {
                 floatingTopNav
-                    .padding(.top, 16)
+                    .padding(.top, 20)
             }
         }
         .ignoresSafeArea(edges: .top)
